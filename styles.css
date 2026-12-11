@@ -1,0 +1,76 @@
+:root {
+  color-scheme:light dark;
+  --paper:#fff9ee; --sky:#e3eff5; --accent:#b9a7df;
+  --surface:#fffdf9; --ink:#292634; --muted:#575463;
+  --line:#d5cfd7; --action:#554078; --selected:#ece5f6;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --paper:#212024; --sky:#29363e; --accent:#c5b0ea;
+    --surface:#2c2a30; --ink:#f6f1f8; --muted:#cdc6d3;
+    --line:#595360; --action:#dfccff; --selected:#41364f;
+  }
+  .brand img {filter:invert(1)}
+}
+* {box-sizing:border-box}
+html {font:-apple-system-body}
+body {
+  margin:0; color:var(--ink); background:var(--paper);
+  font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  overflow-wrap:break-word;
+}
+header, main, nav {max-width:45rem;margin-inline:auto}
+header {
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:max(24px,env(safe-area-inset-top),var(--tg-content-safe-area-inset-top,0px)) max(24px,env(safe-area-inset-right)) 60px max(24px,env(safe-area-inset-left));
+  background:var(--surface);
+}
+.brand {display:block;position:relative;width:min(42vw,12rem);aspect-ratio:1693/240;overflow:hidden;flex:none}
+.brand img {position:absolute;width:120.97%;height:auto;max-width:none;left:-9.45%;top:-96%}
+.wave {position:absolute;inset:auto 0 -1px;width:100%;height:48px;pointer-events:none}
+main {padding:8px max(22px,env(safe-area-inset-right)) calc(8rem + env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left))}
+h1,h2 {line-height:1.15;text-wrap:balance}
+h1 {font-size:2rem;letter-spacing:-.035em;margin:1.5rem 0}
+h2 {font-size:1.3rem;letter-spacing:-.02em}
+small {display:block;color:var(--muted);font-size:.875rem}
+label {display:block;margin:1.2rem 0 .45rem;font-weight:550}
+button,select,input,textarea {
+  color:var(--ink);background:var(--surface);font:inherit;
+  min-height:44px;min-width:44px;border:1px solid var(--line);border-radius:14px;padding:.65rem .9rem;
+}
+input,select,textarea {width:100%;max-width:100%}
+button,summary {cursor:pointer}
+button:active {background:var(--selected)}
+:focus-visible {outline:3px solid var(--action);outline-offset:2px}
+.primary,button.active {background:var(--accent);border-color:transparent;color:#292135;font-weight:600}
+.full {width:100%;margin-top:.75rem}
+#choose-activity,summary,a {color:var(--action)}
+#choose-activity {border:0;background:transparent;font-weight:550;padding-inline:.35rem}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));gap:.75rem}
+.welcome {padding-bottom:1.5rem}
+.welcome h1 {max-width:16ch;margin-top:1.25rem;font-size:clamp(2rem,7vw,2.8rem)}
+.welcome select {max-width:23rem}
+.welcome .grid {margin:1.4rem 0}
+.grid button {text-align:left;min-height:4.6rem;border-color:transparent;background:var(--sky);font-weight:550;line-height:1.3;border-radius:20px;padding:1rem}
+.grid button:active {background:var(--selected)}
+summary {padding:.75rem 0;min-height:44px}
+.welcome .full {background:var(--accent);color:#292135;border:none;font-weight:600}
+.card {background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:1.25rem;margin:1rem 0}
+.row {display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.row h2 {flex:1;margin:0}
+.tag,.note {background:var(--sky);border-radius:10px}
+.tag {display:inline-block;margin:.4rem .25rem 0 0;padding:.3rem .6rem;font-size:.875rem}
+.note {padding:1rem}
+a {display:inline-flex;align-items:center;min-height:44px}
+.preference {display:flex;align-items:center;gap:.75rem;min-height:44px}
+.preference input {min-height:0;min-width:0;width:1.2rem;height:1.2rem;accent-color:var(--action)}
+nav {position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:1000;
+  background:var(--surface);border-top:1px solid var(--line);gap:3px;
+  padding:6px max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left))}
+nav button {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;border:0;background:transparent;padding:.35rem .1rem;font-size:.75rem;min-width:0;color:var(--muted)}
+nav svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-current=page] {background:var(--selected);color:var(--action);font-weight:650}
+#map {height:55vh;border-radius:16px;margin-top:1rem}
+.leaflet-container a {display:inline;min-height:0}
+hr {border:0;border-top:1px solid var(--line)}
+[hidden] {display:none!important}

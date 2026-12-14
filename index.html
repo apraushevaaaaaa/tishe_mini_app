@@ -1,0 +1,2605 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>тише</title>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Nunito:wght@600&display=swap"
+rel="stylesheet">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+
+<style>
+:root{
+  --accent:#326779;
+  --black:#181818;
+  --gray:#555;
+  --light:#f3f3f3;
+  --border:#d9d9d9;
+}
+
+*{
+  box-sizing:border-box;
+  -webkit-tap-highlight-color:transparent;
+}
+
+body{
+  margin:0;
+  background:white;
+  color:var(--black);
+  font-family:Manrope,Arial,sans-serif;
+  font-size:16px;
+  overflow:hidden;
+}
+
+button,input,select,textarea{
+  font:inherit;
+}
+
+button{
+  cursor:pointer;
+  border:0;
+  background:none;
+  color:inherit;
+  min-height:44px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible{
+  outline:3px solid var(--accent);
+  outline-offset:3px;
+}
+
+button:disabled{
+  opacity:.5;
+  cursor:default;
+}
+
+a{
+  color:var(--accent);
+  font-weight:600;
+}
+
+h1,h2,h3,p{
+  margin:0;
+}
+
+h1{
+  font-size:34px;
+  font-weight:600;
+  line-height:1.16;
+  letter-spacing:-1.5px;
+}
+
+h2{
+  font-size:24px;
+  font-weight:600;
+  letter-spacing:-.7px;
+}
+
+h3{
+  font-size:17px;
+  font-weight:600;
+}
+
+p{
+  line-height:1.55;
+}
+
+svg{
+  stroke-width:1.65;
+  flex-shrink:0;
+}
+
+.logo{
+  font-family:Nunito,sans-serif;
+  font-size:32px;
+  font-weight:600;
+  display:flex;
+  align-items:center;
+  gap:5px;
+  letter-spacing:-1.5px;
+}
+
+.logo svg{
+  width:32px;
+  height:32px;
+  stroke-width:2.5;
+}
+
+.primary{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  background:var(--accent);
+  color:white;
+  width:100%;
+  border-radius:30px;
+  min-height:54px;
+  padding:13px 20px;
+  font-weight:600;
+}
+
+.secondary{
+  background:var(--light);
+  padding:12px 18px;
+  border-radius:25px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
+
+.icon{
+  width:46px;
+  height:46px;
+  display:grid;
+  place-items:center;
+  background:white;
+  border-radius:50%;
+  flex-shrink:0;
+}
+
+.muted{
+  font-size:14px;
+  color:var(--gray);
+}
+
+.hidden{
+  display:none!important;
+}
+
+/* Онбординг */
+
+#onboarding{
+  position:fixed;
+  inset:0;
+  background:white;
+  z-index:3000;
+  overflow:auto;
+}
+
+.welcome{
+  max-width:540px;
+  min-height:100dvh;
+  margin:auto;
+  padding:calc(18px + env(safe-area-inset-top))
+          22px
+          calc(20px + env(safe-area-inset-bottom));
+  display:flex;
+  flex-direction:column;
+}
+
+.top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+.city{
+  background:var(--light);
+  border-radius:30px;
+  display:flex;
+  gap:5px;
+  align-items:center;
+  padding:10px 14px;
+  font-size:14px;
+}
+
+.city svg{
+  width:17px;
+}
+
+.intro-title{
+  margin:36px 0 12px;
+}
+
+.intro-description{
+  color:var(--gray);
+  min-height:48px;
+  margin-bottom:16px;
+}
+
+.goals{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  flex:1;
+}
+
+.goal{
+  position:relative;
+  border:1px solid #838383;
+  border-radius:20px;
+  min-height:124px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:13px;
+  padding:16px 10px;
+  font-size:16px;
+  line-height:1.35;
+  background:white;
+}
+
+.goal svg{
+  width:35px;
+  height:35px;
+  stroke-width:1.35;
+}
+
+.goal.selected{
+  border:2px solid var(--accent);
+  color:var(--accent);
+  font-weight:600;
+}
+
+.goal.selected:after{
+  content:"✓";
+  display:grid;
+  place-items:center;
+  position:absolute;
+  right:10px;
+  top:10px;
+  width:22px;
+  height:22px;
+  background:var(--accent);
+  color:white;
+  border-radius:50%;
+  font-size:15px;
+}
+
+.welcome .primary{
+  margin-top:24px;
+}
+
+/* Карта */
+
+#map{
+  position:fixed;
+  inset:0;
+  height:100dvh;
+  z-index:1;
+}
+
+.leaflet-tile-pane{
+  filter:grayscale(100%) brightness(1.04);
+}
+
+.leaflet-control-attribution{
+  background:white!important;
+  font-size:10px!important;
+}
+
+.leaflet-bottom{
+  bottom:46dvh!important;
+}
+
+.leaflet-marker-icon{
+  background:none;
+  border:none;
+}
+
+.marker{
+  display:grid;
+  place-items:center;
+  width:42px;
+  height:42px;
+  background:white;
+  border:1.5px solid #222;
+  border-radius:50% 50% 50% 8px;
+  transform:rotate(-45deg);
+  box-shadow:0 3px 8px #0002;
+}
+
+.marker svg{
+  transform:rotate(45deg);
+  width:21px;
+  height:21px;
+}
+
+.map-header{
+  position:fixed;
+  top:calc(12px + env(safe-area-inset-top));
+  left:14px;
+  right:14px;
+  z-index:500;
+}
+
+.map-header .top{
+  margin-bottom:10px;
+}
+
+.brand{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  background:white;
+  border-radius:30px;
+  padding:0 15px;
+  box-shadow:0 3px 12px #0001;
+}
+
+.brand .city{
+  background:white;
+  border-radius:0;
+  padding:0 0 0 12px;
+  border-left:1px solid var(--border);
+}
+
+.categories{
+  display:flex;
+  overflow:auto;
+  gap:8px;
+  scrollbar-width:none;
+}
+
+.categories::-webkit-scrollbar{
+  display:none;
+}
+
+.chip{
+  flex-shrink:0;
+  min-height:44px;
+  background:white;
+  padding:10px 15px;
+  border-radius:28px;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  box-shadow:0 2px 6px #0001;
+  font-size:14px;
+}
+
+.chip svg{
+  width:18px;
+}
+
+.chip.active{
+  background:var(--accent);
+  color:white;
+}
+
+.map-tools{
+  position:fixed;
+  right:14px;
+  top:26dvh;
+  z-index:450;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+
+.map-tools button{
+  box-shadow:0 2px 8px #0002;
+}
+
+#noiseButton{
+  position:fixed;
+  bottom:calc(46dvh + 30px);
+  left:14px;
+  z-index:450;
+}
+
+/* Нижний лист */
+
+.sheet{
+  position:fixed;
+  left:0;
+  right:0;
+  bottom:0;
+  height:46dvh;
+  z-index:600;
+  background:white;
+  border-radius:28px 28px 0 0;
+  box-shadow:0 -4px 20px #0001;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+
+.sheet.expanded{
+  height:85dvh;
+}
+
+.handle{
+  display:grid;
+  place-items:center;
+  min-height:35px;
+}
+
+.handle span{
+  width:40px;
+  height:5px;
+  border-radius:10px;
+  background:#777;
+}
+
+.sheet-content{
+  padding:0 16px;
+  overflow-y:auto;
+  flex:1;
+}
+
+.search{
+  display:flex;
+  gap:10px;
+  align-items:center;
+}
+
+.search-field{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  border:1px solid #838383;
+  border-radius:30px;
+  padding:0 15px;
+  min-height:48px;
+  flex:1;
+  min-width:0;
+}
+
+.search-field input{
+  border:none;
+  outline:none;
+  width:100%;
+  min-width:0;
+  background:transparent;
+}
+
+.search-field svg{
+  width:21px;
+}
+
+.filter-button{
+  background:var(--accent);
+  color:white;
+  border-radius:50%;
+  width:49px;
+  height:49px;
+  display:grid;
+  place-items:center;
+}
+
+.quick{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  margin:12px 0 18px;
+}
+
+.quick button{
+  font-size:14px;
+  padding:10px;
+}
+
+.quick svg{
+  width:17px;
+}
+
+.results-title{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:12px 0;
+}
+
+.place{
+  padding:15px 0;
+  display:flex;
+  gap:13px;
+  border-bottom:1px solid var(--border);
+  align-items:flex-start;
+}
+
+.place img{
+  width:100px;
+  height:112px;
+  object-fit:cover;
+  border-radius:17px;
+}
+
+.place-main{
+  flex:1;
+  min-width:0;
+  text-align:left;
+  padding:0;
+}
+
+.place-main h3{
+  margin:4px 0;
+}
+
+.place-main p{
+  margin:4px 0;
+}
+
+.place .icon{
+  width:44px;
+}
+
+.favorite{
+  color:var(--accent);
+}
+
+.favorite svg{
+  fill:var(--accent);
+}
+
+.tags{
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  margin-top:8px;
+}
+
+.tag{
+  display:inline-flex;
+  gap:5px;
+  align-items:center;
+  background:var(--light);
+  border-radius:18px;
+  padding:6px 10px;
+  font-size:12px;
+}
+
+.tag svg{
+  width:15px;
+  height:15px;
+}
+
+.nav{
+  display:flex;
+  justify-content:space-around;
+  border-top:1px solid var(--border);
+  background:white;
+  padding:7px 0 calc(10px + env(safe-area-inset-bottom));
+}
+
+.nav button{
+  flex:1;
+  display:flex;
+  align-items:center;
+  flex-direction:column;
+  justify-content:center;
+  gap:5px;
+  font-size:12px;
+  color:#444;
+}
+
+.nav button.active{
+  color:var(--accent);
+  font-weight:700;
+}
+
+/* Модальные окна */
+
+dialog{
+  border:0;
+  padding:0;
+  background:white;
+  color:var(--black);
+  width:min(100%,520px);
+  max-width:100%;
+  max-height:92dvh;
+  border-radius:26px;
+  overflow:auto;
+}
+
+dialog::backdrop{
+  background:#0005;
+}
+
+.modal-inner{
+  padding:20px 22px 28px;
+}
+
+.modal-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:16px;
+}
+
+.modal-head h2{
+  font-size:22px;
+}
+
+.field{
+  display:block;
+  margin:20px 0;
+  font-weight:600;
+}
+
+.field input,
+.field select,
+.field textarea{
+  display:block;
+  width:100%;
+  margin-top:8px;
+  border:1px solid #838383;
+  border-radius:13px;
+  background:white;
+  min-height:49px;
+  padding:12px;
+  font-size:16px;
+  font-weight:400;
+  color:var(--black);
+}
+
+.field textarea{
+  min-height:95px;
+  resize:vertical;
+}
+
+.row{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:15px 0;
+  border-bottom:1px solid var(--border);
+  text-align:left;
+  width:100%;
+}
+
+.row span{
+  flex:1;
+}
+
+.row svg{
+  width:21px;
+}
+
+.hero{
+  position:relative;
+}
+
+.hero img{
+  width:100%;
+  height:240px;
+  display:block;
+  object-fit:cover;
+}
+
+.hero-actions{
+  position:absolute;
+  top:14px;
+  left:14px;
+  right:14px;
+  display:flex;
+  justify-content:space-between;
+}
+
+.detail{
+  background:white;
+  position:relative;
+  margin-top:-24px;
+  border-radius:26px 26px 0 0;
+  padding:24px 20px;
+}
+
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin:20px 0;
+}
+
+.metric{
+  background:var(--light);
+  border-radius:17px;
+  padding:14px 10px;
+  min-height:108px;
+}
+
+.metric p{
+  font-size:13px;
+  color:#444;
+  margin:7px 0;
+}
+
+.metric b{
+  font-size:14px;
+  font-weight:600;
+}
+
+.detail .primary{
+  margin-top:22px;
+}
+
+.detail h3{
+  margin:20px 0 8px;
+}
+
+.guide{
+  display:inline-flex;
+  min-height:46px;
+  align-items:center;
+  gap:8px;
+  background:var(--light);
+  color:var(--accent);
+  border-radius:25px;
+  padding:12px 16px;
+  margin-top:15px;
+  text-decoration:none;
+  font-size:14px;
+}
+
+/* Анкета */
+
+fieldset{
+  border:0;
+  margin:24px 0;
+  padding:0;
+  min-width:0;
+}
+
+legend{
+  font-weight:600;
+  line-height:1.5;
+  margin-bottom:10px;
+}
+
+.answer{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:12px 0;
+  min-height:48px;
+  border-bottom:1px solid var(--border);
+  line-height:1.45;
+}
+
+.answer input{
+  width:21px;
+  height:21px;
+  flex-shrink:0;
+  accent-color:var(--accent);
+}
+
+.progress{
+  display:flex;
+  gap:5px;
+  margin:12px 0 20px;
+}
+
+.progress span{
+  height:4px;
+  flex:1;
+  border-radius:5px;
+  background:#ddd;
+}
+
+.progress .done{
+  background:var(--accent);
+}
+
+.form-footer{
+  display:flex;
+  gap:12px;
+  position:sticky;
+  bottom:0;
+  background:white;
+  padding:12px 0;
+}
+
+.form-link{
+  display:inline-flex;
+  min-height:44px;
+  align-items:center;
+  gap:6px;
+  margin-top:8px;
+}
+
+.optional{
+  display:block;
+  font-weight:400;
+  font-size:14px;
+  color:#555;
+  margin-top:6px;
+}
+
+.error{
+  color:#8b2222;
+  margin:12px 0;
+  font-weight:600;
+}
+
+.empty{
+  text-align:center;
+  padding:30px 10px;
+  line-height:1.6;
+}
+
+.empty button{
+  margin-top:15px;
+}
+
+@media(max-width:600px){
+  dialog{
+    margin:auto auto 0;
+    border-radius:26px 26px 0 0;
+    max-height:96dvh;
+  }
+}
+
+@media(min-width:850px){
+  .sheet{
+    width:420px;
+    top:145px;
+    bottom:20px;
+    left:20px;
+    height:auto;
+    border-radius:26px;
+  }
+
+  .map-header{
+    left:20px;
+    width:420px;
+  }
+
+  .leaflet-bottom{
+    bottom:0!important;
+  }
+
+  #noiseButton{
+    bottom:30px;
+    left:460px;
+  }
+
+  .map-tools{
+    top:35%;
+  }
+
+  .handle{
+    display:none;
+  }
+
+  .sheet-content{
+    padding-top:20px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce){
+  *{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<!-- Онбординг -->
+
+<section id="onboarding">
+  <div class="welcome">
+
+    <div class="top">
+      <div class="logo">
+        <i data-lucide="audio-waveform"></i>
+        тише
+      </div>
+
+      <button class="city">
+        <i data-lucide="map-pin"></i>
+        Москва
+      </button>
+
+      <button onclick="enterApp(true)">
+        Пропустить
+      </button>
+    </div>
+
+    <h1 class="intro-title">
+      Куда сегодня<br>пойдём?
+    </h1>
+
+    <p class="intro-description" id="goalDescription">
+      Выберите, как хочется провести время.
+    </p>
+
+    <div class="goals" id="goals"></div>
+
+    <button class="primary" onclick="enterApp(false)">
+      <span id="continueText">Показать все места</span>
+      <i data-lucide="arrow-right"></i>
+    </button>
+
+  </div>
+</section>
+
+<!-- Карта -->
+
+<div id="map"></div>
+
+<div class="map-header">
+  <div class="top">
+    <div class="brand">
+      <div class="logo">
+        <i data-lucide="audio-waveform"></i>
+        тише
+      </div>
+      <div class="city">
+        Москва
+      </div>
+    </div>
+
+    <button class="icon" onclick="showFavorites()"
+            aria-label="Избранное">
+      <i data-lucide="heart"></i>
+    </button>
+  </div>
+
+  <div class="categories" id="categories"></div>
+</div>
+
+<div class="map-tools">
+  <button class="icon" aria-label="Приблизить"
+          onclick="map.zoomIn()">
+    <i data-lucide="plus"></i>
+  </button>
+
+  <button class="icon" aria-label="Отдалить"
+          onclick="map.zoomOut()">
+    <i data-lucide="minus"></i>
+  </button>
+
+  <button class="icon" aria-label="Моё местоположение"
+          onclick="locateUser()">
+    <i data-lucide="navigation"></i>
+  </button>
+</div>
+
+<button class="chip" id="noiseButton"
+        onclick="toggleNoise()">
+  <i data-lucide="audio-lines"></i>
+  Шум на карте
+</button>
+
+<!-- Список мест -->
+
+<section class="sheet" id="sheet">
+
+  <button class="handle"
+          aria-label="Развернуть список"
+          onclick="toggleSheet()">
+    <span></span>
+  </button>
+
+  <div class="sheet-content">
+
+    <div class="search">
+      <div class="search-field">
+        <i data-lucide="search"></i>
+
+        <input id="search"
+               type="search"
+               placeholder="Место, адрес или район"
+               oninput="renderPlaces()">
+      </div>
+
+      <button class="filter-button"
+              aria-label="Фильтры"
+              onclick="openFilters()">
+        <i data-lucide="sliders-horizontal"></i>
+      </button>
+    </div>
+
+    <div class="quick">
+      <button class="secondary" onclick="chooseDate()">
+        <i data-lucide="calendar-days"></i>
+        Дата и время
+      </button>
+
+      <button class="secondary" onclick="openGoals()">
+        <i data-lucide="compass"></i>
+        Цель визита
+      </button>
+    </div>
+
+    <div class="results-title">
+      <h3 id="resultsTitle">Места в городе</h3>
+
+      <button onclick="sortPlaces()" class="muted">
+        По шуму ↑
+      </button>
+    </div>
+
+    <div id="results"></div>
+
+  </div>
+
+  <nav class="nav">
+
+    <button class="active" onclick="resetSearch()">
+      <i data-lucide="map"></i>
+      Карта
+    </button>
+
+    <button onclick="startSurvey()">
+      <i data-lucide="circle-plus"></i>
+      Добавить место
+    </button>
+
+    <button onclick="openProfile()">
+      <i data-lucide="circle-user-round"></i>
+      Моё
+    </button>
+
+  </nav>
+
+</section>
+
+<dialog id="modal"></dialog>
+
+<script>
+
+/* Telegram */
+
+const tg = window.Telegram?.WebApp;
+
+if(tg && tg.initData){
+  tg.ready();
+  tg.expand();
+
+  if(tg.isVersionAtLeast("6.1")){
+    tg.setHeaderColor("#ffffff");
+    tg.setBackgroundColor("#ffffff");
+    tg.BackButton.onClick(closeModal);
+  }
+}
+
+/* Основные функции */
+
+const $ = id => document.getElementById(id);
+
+function icons(){
+  if(window.lucide) lucide.createIcons();
+}
+
+function escapeHTML(value){
+  const element=document.createElement("div");
+  element.textContent=String(value??"");
+  return element.innerHTML.replaceAll('"',"&quot;");
+}
+
+function read(key,fallback){
+  try{
+    return JSON.parse(localStorage.getItem("tishe_"+key))
+      ??fallback;
+  }catch{
+    return fallback;
+  }
+}
+
+function save(key,value){
+  try{
+    localStorage.setItem("tishe_"+key,JSON.stringify(value));
+  }catch{
+    alert("Браузер не разрешил сохранить данные.");
+  }
+}
+
+function openModal(html){
+  $("modal").innerHTML=html;
+
+  if(!$("modal").open){
+    $("modal").showModal();
+  }
+
+  $("modal").scrollTop=0;
+
+  if(tg?.initData && tg.isVersionAtLeast("6.1")){
+    tg.BackButton.show();
+  }
+
+  icons();
+}
+
+function closeModal(){
+  $("modal").close();
+
+  if(tg?.initData && tg.isVersionAtLeast("6.1")){
+    tg.BackButton.hide();
+  }
+}
+
+function header(title){
+  return `
+    <div class="modal-head">
+      <h2>${title}</h2>
+      <button class="icon"
+              aria-label="Закрыть"
+              onclick="closeModal()">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+  `;
+}
+
+/* Демонстрационный каталог.
+   Для публикации уточните наблюдения и адреса. */
+
+const places=[
+  {
+    id:1,
+    name:"ГМИИ им. А. С. Пушкина",
+    type:"Музеи",
+    address:"ул. Волхонка, 12",
+    coords:[55.7473,37.6050],
+    icon:"landmark",
+    noise:"По зонам",
+    light:"Разное",
+    crowd:"По зонам",
+    quiet:true,
+    goals:["museum","rest"],
+    photo:"https://images.unsplash.com/photo-1561214115-f2f134cc4912?w=800",
+    description:"Сенсорные условия зависят от зала и выставки. Перед визитом изучите рекомендации музея.",
+    website:"https://pushkinmuseum.art/"
+  },
+  {
+    id:2,
+    name:"ГЭС-2",
+    type:"Музеи",
+    address:"Болотная набережная, 15",
+    coords:[55.7403,37.6168],
+    icon:"landmark",
+    noise:"По зонам",
+    light:"Разное",
+    crowd:"По зонам",
+    quiet:true,
+    goals:["museum","rest"],
+    photo:"https://images.unsplash.com/photo-1577083552431-6e5fd01988a5?w=800",
+    description:"В пространстве предусмотрена тихая комната. Условия в выставочных залах могут меняться.",
+    website:"https://ges-2.org/"
+  },
+  {
+    id:3,
+    name:"Кофейня · пример",
+    type:"Кафе",
+    address:"Центр Москвы",
+    coords:[55.7608,37.6017],
+    icon:"coffee",
+    noise:"Тихо",
+    light:"Мягкое",
+    crowd:"Мало людей",
+    quiet:true,
+    goals:["talk","eat","work","rest"],
+    photo:"https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=800",
+    description:"Демонстрационная карточка тихой кофейни. В реальной версии здесь размещаются наблюдения посетителей."
+  },
+  {
+    id:4,
+    name:"Кафе · пример",
+    type:"Кафе",
+    address:"Басманный район",
+    coords:[55.7651,37.6506],
+    icon:"utensils",
+    noise:"Умеренно",
+    light:"Умеренное",
+    crowd:"Умеренно",
+    quiet:false,
+    goals:["eat"],
+    photo:"https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800",
+    description:"Пример карточки с умеренным уровнем фонового шума."
+  },
+  {
+    id:5,
+    name:"Парк Горького",
+    type:"Парки",
+    address:"Крымский Вал, 9",
+    coords:[55.7298,37.6011],
+    icon:"trees",
+    noise:"Нет данных",
+    light:"Дневное",
+    crowd:"Нет данных",
+    quiet:false,
+    goals:["walk"],
+    photo:"https://images.unsplash.com/photo-1519331379826-f10be5486c6f?w=800",
+    description:"Открытое пространство. Условия зависят от времени суток, погоды и проходящих мероприятий."
+  },
+  {
+    id:6,
+    name:"Библиотека · пример",
+    type:"Библиотеки",
+    address:"Москва",
+    coords:[55.7551,37.6083],
+    icon:"book-open",
+    noise:"Тихо",
+    light:"Умеренное",
+    crowd:"Мало людей",
+    quiet:true,
+    goals:["work","rest"],
+    photo:"https://images.unsplash.com/photo-1521587760476-6c12a4b040da?w=800",
+    description:"Пример пространства для чтения и спокойной работы."
+  }
+];
+
+/* Состояние приложения */
+
+let favorites=read("favorites",[]);
+let visits=read("visits",[]);
+let filters=read("filters",{});
+let selectedGoal="";
+let category="Все места";
+let favoritesOnly=false;
+let noiseMode=false;
+let sorted=false;
+let selectedDate="";
+
+const goals=[
+  {
+    id:"talk",
+    name:"Спокойно поговорить",
+    icon:"messages-square",
+    description:"Места, где можно общаться обычным голосом."
+  },
+  {
+    id:"eat",
+    name:"Поесть или выпить кофе",
+    icon:"coffee",
+    description:"Кафе, кофейни и рестораны."
+  },
+  {
+    id:"walk",
+    name:"Погулять",
+    icon:"trees",
+    description:"Парки и открытые пространства."
+  },
+  {
+    id:"museum",
+    name:"Сходить в музей",
+    icon:"landmark",
+    description:"Музеи и выставочные пространства."
+  },
+  {
+    id:"work",
+    name:"Почитать или поработать",
+    icon:"book-open",
+    description:"Места для спокойной сосредоточенной работы."
+  },
+  {
+    id:"rest",
+    name:"Отдохнуть от шума",
+    icon:"headphones",
+    description:"Пространства с тихими зонами."
+  }
+];
+
+function renderGoals(){
+  $("goals").innerHTML=goals.map(g=>`
+    <button
+      class="goal ${selectedGoal===g.id?"selected":""}"
+      aria-pressed="${selectedGoal===g.id}"
+      onclick="selectGoal('${g.id}')">
+      <i data-lucide="${g.icon}"></i>
+      <span>${g.name}</span>
+    </button>
+  `).join("");
+
+  icons();
+}
+
+function selectGoal(id){
+  selectedGoal=selectedGoal===id?"":id;
+
+  const goal=goals.find(g=>g.id===selectedGoal);
+
+  $("goalDescription").textContent=goal
+    ?goal.description
+    :"Выберите, как хочется провести время.";
+
+  const count=places.filter(p=>
+    !selectedGoal||p.goals.includes(selectedGoal)
+  ).length;
+
+  $("continueText").textContent=
+    selectedGoal
+      ?"Показать места · "+count
+      :"Показать все места";
+
+  renderGoals();
+}
+
+function enterApp(skip){
+  if(skip) selectedGoal="";
+
+  $("onboarding").classList.add("hidden");
+
+  save("onboarding",true);
+
+  favoritesOnly=false;
+  category="Все места";
+
+  map.invalidateSize();
+  renderPlaces();
+}
+
+function openGoals(){
+  $("onboarding").classList.remove("hidden");
+  renderGoals();
+}
+
+/* OpenStreetMap */
+
+const map=L.map("map",{
+  zoomControl:false,
+  zoomAnimation:false,
+  fadeAnimation:false,
+  markerZoomAnimation:false
+}).setView([55.745,37.619],13);
+
+L.tileLayer(
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {
+    maxZoom:19,
+    attribution:
+      '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }
+).addTo(map);
+
+const markers=L.layerGroup().addTo(map);
+
+function locateUser(){
+  if(!navigator.geolocation){
+    alert("Геолокация недоступна.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    position=>{
+      const point=[
+        position.coords.latitude,
+        position.coords.longitude
+      ];
+
+      map.setView(point,15);
+
+      L.circleMarker(point,{
+        radius:8,
+        color:"white",
+        weight:3,
+        fillColor:"#326779",
+        fillOpacity:1
+      }).addTo(map);
+    },
+    ()=>{
+      alert("Разрешите доступ к местоположению в настройках.");
+    }
+  );
+}
+
+function toggleNoise(){
+  noiseMode=!noiseMode;
+
+  $("noiseButton").classList.toggle("active",noiseMode);
+
+  renderPlaces();
+}
+
+function toggleSheet(){
+  $("sheet").classList.toggle("expanded");
+}
+
+/* Категории */
+
+const categories=[
+  ["Все места","layout-grid"],
+  ["Кафе","coffee"],
+  ["Музеи","landmark"],
+  ["Парки","trees"],
+  ["Библиотеки","book-open"]
+];
+
+function renderCategories(){
+  $("categories").innerHTML=categories.map(c=>`
+    <button
+      class="chip ${category===c[0]?"active":""}"
+      onclick="changeCategory('${c[0]}')">
+      <i data-lucide="${c[1]}"></i>
+      ${c[0]}
+    </button>
+  `).join("");
+
+  icons();
+}
+
+function changeCategory(value){
+  category=value;
+  favoritesOnly=false;
+  selectedGoal="";
+  renderPlaces();
+}
+
+function getResults(){
+  const query=$("search").value.toLowerCase().trim();
+
+  let result=places.filter(p=>{
+    if(favoritesOnly){
+      return favorites.includes(p.id);
+    }
+
+    if(category!=="Все места"&&p.type!==category){
+      return false;
+    }
+
+    if(selectedGoal&&!p.goals.includes(selectedGoal)){
+      return false;
+    }
+
+    if(filters.noise&&p.noise!==filters.noise){
+      return false;
+    }
+
+    if(filters.light&&p.light!==filters.light){
+      return false;
+    }
+
+    if(filters.crowd&&p.crowd!==filters.crowd){
+      return false;
+    }
+
+    if(filters.quiet&&!p.quiet){
+      return false;
+    }
+
+    return (p.name+" "+p.address)
+      .toLowerCase()
+      .includes(query);
+  });
+
+  if(sorted){
+    const order=["Тихо","Умеренно","Громко","По зонам","Нет данных"];
+    result.sort((a,b)=>
+      order.indexOf(a.noise)-order.indexOf(b.noise)
+    );
+  }
+
+  return result;
+}
+
+function renderPlaces(){
+  const result=getResults();
+
+  markers.clearLayers();
+
+  $("resultsTitle").textContent=
+    (favoritesOnly?"Избранное":"Найдено мест")+
+    " · "+result.length;
+
+  $("results").innerHTML=result.map(p=>`
+    <article class="place">
+
+      <img src="${p.photo}" alt="Тематическая иллюстрация">
+
+      <button class="place-main"
+              onclick="openPlace(${p.id})">
+
+        <h3>${p.name}</h3>
+        <p class="muted">${p.address}</p>
+
+        <div class="tags">
+          <span class="tag">
+            <i data-lucide="audio-lines"></i>
+            ${p.noise}
+          </span>
+
+          <span class="tag">${p.crowd}</span>
+        </div>
+
+      </button>
+
+      <button class="icon
+        ${favorites.includes(p.id)?"favorite":""}"
+        aria-label="Изменить избранное"
+        onclick="toggleFavorite(${p.id})">
+
+        <i data-lucide="heart"></i>
+
+      </button>
+
+    </article>
+  `).join("");
+
+  if(!result.length){
+    $("results").innerHTML=`
+      <div class="empty">
+        <p>Пока нет подходящих мест.</p>
+        <button class="secondary" onclick="resetSearch()">
+          Сбросить условия
+        </button>
+      </div>
+    `;
+  }
+
+  result.forEach(p=>{
+    let icon=p.icon;
+
+    if(noiseMode){
+      icon=p.noise==="Тихо"?"volume-1":
+           p.noise==="Умеренно"?"volume-2":
+           p.noise==="Громко"?"audio-lines":
+           "circle-help";
+    }
+
+    const marker=L.marker(p.coords,{
+      title:p.name,
+      icon:L.divIcon({
+        className:"",
+        html:`
+          <div class="marker">
+            <i data-lucide="${icon}"></i>
+          </div>
+        `,
+        iconSize:[42,42],
+        iconAnchor:[21,42]
+      })
+    }).addTo(markers);
+
+    marker.on("click",()=>openPlace(p.id));
+  });
+
+  renderCategories();
+  icons();
+}
+
+function sortPlaces(){
+  sorted=!sorted;
+  renderPlaces();
+}
+
+function resetSearch(){
+  filters={};
+  selectedGoal="";
+  category="Все места";
+  favoritesOnly=false;
+  $("search").value="";
+  save("filters",filters);
+  renderPlaces();
+}
+
+/* Избранное */
+
+function toggleFavorite(id){
+  favorites=favorites.includes(id)
+    ?favorites.filter(x=>x!==id)
+    :[...favorites,id];
+
+  save("favorites",favorites);
+  renderPlaces();
+}
+
+function showFavorites(){
+  closeModal();
+  favoritesOnly=true;
+  $("sheet").classList.add("expanded");
+  renderPlaces();
+}
+
+/* Фильтры */
+
+function selectField(id,title,options,value=""){
+  return `
+    <label class="field">
+      ${title}
+      <select id="${id}">
+        <option value="">Неважно</option>
+        ${options.map(o=>`
+          <option ${value===o?"selected":""}>${o}</option>
+        `).join("")}
+      </select>
+    </label>
+  `;
+}
+
+function openFilters(){
+  openModal(`
+    <div class="modal-inner">
+      ${header("Фильтры")}
+
+      <p class="muted">
+        Выберите только те условия, которые важны для вас.
+      </p>
+
+      ${selectField(
+        "noise","Уровень шума",
+        ["Тихо","Умеренно","Громко","По зонам"],
+        filters.noise
+      )}
+
+      ${selectField(
+        "light","Освещение",
+        ["Мягкое","Умеренное","Яркое","Дневное","Разное"],
+        filters.light
+      )}
+
+      ${selectField(
+        "crowd","Людность",
+        ["Мало людей","Умеренно","Многолюдно","Тесно"],
+        filters.crowd
+      )}
+
+      <label class="answer">
+        <input type="checkbox" id="quiet"
+          ${filters.quiet?"checked":""}>
+        Есть тихая зона
+      </label>
+
+      <br>
+
+      <button class="primary" onclick="applyFilters()">
+        Показать места
+      </button>
+
+      <button class="row"
+              onclick="resetSearch();closeModal()">
+        Сбросить фильтры
+      </button>
+    </div>
+  `);
+}
+
+function applyFilters(){
+  filters={
+    noise:$("noise").value,
+    light:$("light").value,
+    crowd:$("crowd").value,
+    quiet:$("quiet").checked
+  };
+
+  save("filters",filters);
+
+  closeModal();
+  renderPlaces();
+}
+
+/* Карточки мест */
+
+function openPlace(id){
+  const p=places.find(x=>x.id===id);
+
+  openModal(`
+    <div class="hero">
+      <img src="${p.photo}" alt="Тематическая иллюстрация">
+
+      <div class="hero-actions">
+        <button class="icon" onclick="closeModal()"
+                aria-label="Назад">
+          <i data-lucide="arrow-left"></i>
+        </button>
+
+        <button class="icon
+          ${favorites.includes(id)?"favorite":""}"
+          aria-label="Избранное"
+          onclick="toggleFavorite(${id});openPlace(${id})">
+          <i data-lucide="heart"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="detail">
+      <h2>${p.name}</h2>
+
+      <p class="muted" style="margin-top:8px">
+        ${p.type} · Москва
+      </p>
+
+      <p style="margin-top:10px">${p.address}</p>
+
+      ${p.website?`
+        <a class="guide" href="${p.website}"
+           target="_blank" rel="noopener">
+          <i data-lucide="external-link"></i>
+          Официальный сайт
+        </a>
+      `:""}
+
+      <div class="metrics">
+        <div class="metric">
+          <i data-lucide="audio-lines"></i>
+          <p>Шум</p>
+          <b>${p.noise}</b>
+        </div>
+
+        <div class="metric">
+          <i data-lucide="sun"></i>
+          <p>Свет</p>
+          <b>${p.light}</b>
+        </div>
+
+        <div class="metric">
+          <i data-lucide="users-round"></i>
+          <p>Людность</p>
+          <b>${p.crowd}</b>
+        </div>
+      </div>
+
+      <h3>Что важно знать</h3>
+      <p>${p.description}</p>
+
+      <p class="muted" style="margin-top:12px">
+        Фотография используется как тематическая иллюстрация.
+      </p>
+
+      <button class="row" onclick="sharePlace(${id})">
+        <i data-lucide="share"></i>
+        <span>Поделиться местом</span>
+      </button>
+
+      <button class="row"
+              onclick="window.open('https://www.openstreetmap.org/?mlat=${p.coords[0]}&mlon=${p.coords[1]}')">
+        <i data-lucide="navigation"></i>
+        <span>Открыть на карте</span>
+      </button>
+
+      <button class="primary" onclick="planVisit(${id})">
+        Выбрать место
+      </button>
+
+      <button class="row" onclick="feedback(${id})">
+        Уже были здесь? Ответить на вопрос
+      </button>
+    </div>
+  `);
+}
+
+function sharePlace(id){
+  const p=places.find(x=>x.id===id);
+
+  const url="https://www.openstreetmap.org/?mlat="+
+    p.coords[0]+"&mlon="+p.coords[1];
+
+  const link="https://t.me/share/url?url="+
+    encodeURIComponent(url)+"&text="+
+    encodeURIComponent(p.name+" · "+p.address);
+
+  if(tg?.initData){
+    tg.openTelegramLink(link);
+  }else{
+    window.open(link,"_blank");
+  }
+}
+
+/* Планирование посещения */
+
+function chooseDate(){
+  openModal(`
+    <div class="modal-inner">
+      ${header("Дата и время")}
+
+      <label class="field">
+        Когда планируете посетить место?
+        <input type="datetime-local" id="visitTime"
+               value="${selectedDate}">
+      </label>
+
+      <p class="muted">
+        Выбранное время будет подставлено в план встречи.
+        Данные о посещаемости не обновляются в реальном времени.
+      </p>
+
+      <br>
+
+      <button class="primary" onclick="
+        selectedDate=$('visitTime').value;
+        closeModal();
+      ">Сохранить</button>
+    </div>
+  `);
+}
+
+function planVisit(id){
+  const p=places.find(x=>x.id===id);
+
+  openModal(`
+    <div class="modal-inner">
+      ${header("Запланировать визит")}
+
+      <h3>${p.name}</h3>
+
+      <label class="field">
+        Дата и время
+        <input type="datetime-local"
+               id="plannedTime"
+               value="${selectedDate}">
+      </label>
+
+      <label class="field">
+        Где хочется расположиться?
+        <input id="zone" type="text"
+               placeholder="Например, у окна">
+      </label>
+
+      <label class="answer">
+        <input type="checkbox" id="reminder">
+        Напомнить об отзыве через два часа
+      </label>
+
+      <p class="muted" style="margin:15px 0">
+        В этой версии вопрос появится при открытии приложения.
+      </p>
+
+      <button class="primary" onclick="saveVisit(${id})">
+        Сохранить встречу
+      </button>
+    </div>
+  `);
+}
+
+function saveVisit(id){
+  const time=$("plannedTime").value;
+
+  if(!time||new Date(time).getTime()<=Date.now()){
+    alert("Укажите будущую дату и время.");
+    return;
+  }
+
+  visits.push({
+    id,
+    time,
+    zone:$("zone").value,
+    reminder:$("reminder").checked,
+    answered:false
+  });
+
+  save("visits",visits);
+
+  openModal(`
+    <div class="modal-inner">
+      ${header("Встреча сохранена")}
+      <p>План визита доступен в разделе «Моё».</p>
+      <br>
+      <button class="primary" onclick="closeModal()">
+        Готово
+      </button>
+    </div>
+  `);
+}
+
+/* Обратная связь */
+
+function feedback(id){
+  openModal(`
+    <div class="modal-inner">
+      ${header("После визита")}
+
+      <h3>
+        Помогла ли тебе эта информация принять решение
+        о посещении места?
+      </h3>
+
+      <br>
+
+      <button class="row" onclick="saveFeedback(${id},1)">
+        <span>Да, ожидания совпали с реальностью</span>
+        <i data-lucide="check"></i>
+      </button>
+
+      <button class="row" onclick="saveFeedback(${id},2)">
+        <span>Нет, информации недостаточно</span>
+        <i data-lucide="x"></i>
+      </button>
+
+      <button class="row" onclick="closeModal()">
+        Ответить позже
+      </button>
+    </div>
+  `);
+}
+
+function saveFeedback(id,answer){
+  const responses=read("responses",[]);
+
+  responses.push({
+    id,
+    answer,
+    date:new Date().toISOString()
+  });
+
+  save("responses",responses);
+
+  visits.forEach(v=>{
+    if(v.id===id&&new Date(v.time)<=new Date()){
+      v.answered=true;
+    }
+  });
+
+  save("visits",visits);
+
+  openModal(`
+    <div class="modal-inner">
+      ${header("Спасибо!")}
+      <p>Ваш ответ сохранён на устройстве.</p>
+      <br>
+      <button class="primary" onclick="closeModal()">
+        Готово
+      </button>
+    </div>
+  `);
+}
+
+function checkReminders(){
+  if($("modal").open ||
+     !$("onboarding").classList.contains("hidden")){
+    return;
+  }
+
+  const hour=new Date().getHours();
+
+  if(hour<9||hour>=22)return;
+
+  const due=visits.find(v=>
+    v.reminder&&!v.answered&&!v.shown&&
+    Date.now()>=new Date(v.time).getTime()+7200000
+  );
+
+  if(due){
+    due.shown=true;
+    save("visits",visits);
+    feedback(due.id);
+  }
+}
+
+/* Добавить место. Google Форма */
+
+const googleForm=
+"https://docs.google.com/forms/d/e/1FAIpQLSehbfdmzjApWuryH5_9nahM8_ddTfLD4NPPvxLi4VNqkezMxQ/viewform";
+
+const questions=[
+  {
+    title:"1. Какое место вы посещали?",
+    help:"Укажите название заведения или пространства.",
+    type:"text",
+    required:true
+  },
+  {
+    title:"2. Где находится это место?",
+    help:"Укажите город и адрес или прикрепите ссылку на место в Яндекс Картах, Google Maps либо другом картографическом сервисе.",
+    type:"textarea",
+    required:true
+  },
+  {
+    title:"3. Что это за место?",
+    type:"radio",
+    required:true,
+    options:[
+      "Кафе / кофейня / ресторан",
+      "Магазин",
+      "Торговый центр",
+      "Музей / выставка",
+      "Кинотеатр / театр / концертная площадка",
+      "Библиотека / коворкинг",
+      "Другое"
+    ]
+  },
+  {
+    title:"4. Когда вы посещали это место?",
+    type:"radio",
+    required:true,
+    options:[
+      "В течение последней недели",
+      "В течение последнего месяца",
+      "1–3 месяца назад",
+      "Более 3 месяцев назад",
+      "Не помню"
+    ]
+  },
+  {
+    title:"5. В какое время суток вы там были?",
+    type:"radio",
+    required:true,
+    options:[
+      "Утром (до 12:00)",
+      "Днём (12:00–17:00)",
+      "Вечером/ночью (после 17:00)",
+      "Не помню"
+    ]
+  },
+  {
+    title:"6. Как вы оцениваете уровень шума в этом месте?",
+    type:"radio",
+    required:true,
+    options:[
+      "Тихо — можно было разговаривать обычным голосом",
+      "Умеренно шумно — присутствовал фоновый шум",
+      "Громко — приходилось повышать голос",
+      "Уровень шума сильно различался в разных зонах",
+      "Не помню / не могу оценить"
+    ]
+  },
+  {
+    title:"7. Какие источники звука вы заметили?",
+    type:"checkbox",
+    options:[
+      "Музыка",
+      "Разговоры посетителей",
+      "Шум оборудования (кофемашина, вентиляция и т. д.)",
+      "Звуки с улицы или транспорта",
+      "Резкие или неожиданные звуки",
+      "Не помню",
+      "Другое"
+    ]
+  },
+  {
+    title:"8. Каким было освещение?",
+    type:"radio",
+    required:true,
+    options:[
+      "Мягкое, приглушённое",
+      "Умеренное",
+      "Яркое, интенсивное",
+      "Разное в зависимости от зоны",
+      "Не помню",
+      "Другое"
+    ]
+  },
+  {
+    title:"9. Замечали ли вы мерцающий или мигающий свет?",
+    type:"radio",
+    required:true,
+    options:[
+      "Да",
+      "Нет",
+      "Не помню / не могу оценить"
+    ]
+  },
+  {
+    title:"10. Насколько многолюдно было в пространстве?",
+    type:"radio",
+    required:true,
+    options:[
+      "Людей было мало",
+      "Умеренное количество людей",
+      "Было многолюдно, но свободное пространство оставалось",
+      "Было тесно, люди находились близко друг к другу",
+      "Не помню/не могу оценить",
+      "Другое"
+    ]
+  },
+  {
+    title:"11. Были ли в помещении выраженные запахи?",
+    type:"radio",
+    required:true,
+    options:[
+      "Не заметил(а) выраженных запахов",
+      "Были заметные, но несильные запахи",
+      "Были сильные или навязчивые запахи",
+      "Не помню / не могу оценить",
+      "Другое"
+    ]
+  },
+  {
+    title:"Если вы заметили какие-то сильные запахи, напишите, что это было: диффузор, еда, химикаты и тд.",
+    type:"text"
+  },
+  {
+    title:"12. Можно ли было найти более спокойное или уединённое место?",
+    type:"radio",
+    required:true,
+    options:[
+      "Да, была отдельная тихая зона",
+      "Да, можно было выбрать более спокойное место",
+      "Нет, такой возможности не заметил(а)",
+      "Не знаю"
+    ]
+  },
+  {
+    title:"13. Насколько легко вам было ориентироваться в пространстве (найти туалет, гардероб, выход, нужный зал или зону)?",
+    type:"radio",
+    options:[
+      "Очень легко — всё было понятно интуитивно или благодаря указателям",
+      "Скорее легко — потребовалось немного времени, чтобы сориентироваться",
+      "Скорее сложно — пришлось искать нужные зоны или обращаться за помощью",
+      "Очень сложно — было непонятно, куда идти",
+      "Не помню / затрудняюсь ответить"
+    ]
+  },
+  {
+    title:"14. Что помогало вам ориентироваться в пространстве?",
+    type:"checkbox",
+    options:[
+      "Понятные указатели и таблички",
+      "Схема или карта пространства",
+      "Понятная планировка помещения",
+      "Хорошая видимость входов и выходов",
+      "Возможность заранее ознакомиться с планировкой онлайн",
+      "Помощь сотрудников",
+      "Ничего из перечисленного",
+      "Другое"
+    ]
+  },
+  {
+    title:"15. Насколько комфортно лично вам было находиться в этом месте с точки зрения сенсорных условий?",
+    type:"radio",
+    help:"1 — совсем некомфортно, 5 — очень комфортно.",
+    options:["1","2","3","4","5"]
+  },
+  {
+    title:"16. Что ещё вы хотели бы рассказать об этом месте?",
+    help:"Например: в какой зоне вы находились, были ли резкие звуки, можно ли было отдохнуть от шума, менялись ли условия во время посещения. Пожалуйста, не указывайте персональные данные других людей.",
+    type:"textarea"
+  },
+  {
+    title:"17. Можно ли разместить ваше наблюдение на будущей карте «тише» без указания вашего имени?",
+    type:"radio",
+    required:true,
+    options:[
+      "Да, можно использовать мои ответы для публичного сенсорного паспорта места",
+      "Нет, мои ответы можно использовать только для внутреннего исследования проекта"
+    ]
+  }
+];
+
+const surveySteps=[
+  [0,1],
+  [2,3,4],
+  [5,6],
+  [7,8],
+  [9,10,11],
+  [12,13],
+  [14,15],
+  [16,17]
+];
+
+const stepTitles=[
+  "Место",
+  "О визите",
+  "Звуки",
+  "Освещение",
+  "Людность и запахи",
+  "Тихие зоны и навигация",
+  "Ориентиры и комфорт",
+  "Комментарий и публикация"
+];
+
+let surveyStep=0;
+let surveyAnswers={};
+
+function startSurvey(){
+  const draft=read("draft",{});
+
+  surveyStep=draft.step||0;
+  surveyAnswers=draft.answers||{};
+
+  renderSurvey();
+}
+
+function questionHTML(index){
+  const q=questions[index];
+  const value=surveyAnswers[index]||"";
+
+  let html=`
+    <fieldset>
+      <legend>
+        ${q.title}
+        ${q.required?"":'<span class="optional">Необязательно</span>'}
+      </legend>
+
+      ${q.help?`<p class="muted">${q.help}</p>`:""}
+  `;
+
+  if(q.type==="text"){
+    html+=`
+      <label class="field">
+        <input type="text"
+               aria-label="${escapeHTML(q.title)}"
+               id="q${index}"
+               value="${escapeHTML(value)}">
+      </label>
+    `;
+  }
+
+  if(q.type==="textarea"){
+    html+=`
+      <label class="field">
+        <textarea
+          aria-label="${escapeHTML(q.title)}"
+          id="q${index}">${escapeHTML(value)}</textarea>
+      </label>
+    `;
+  }
+
+  if(q.options){
+    html+=q.options.map(option=>{
+      const checked=Array.isArray(value)
+        ?value.includes(option)
+        :value===option;
+
+      return `
+        <label class="answer">
+          <input type="${q.type}"
+                 name="q${index}"
+                 value="${escapeHTML(option)}"
+                 ${checked?"checked":""}>
+          <span>${option}</span>
+        </label>
+      `;
+    }).join("");
+
+    if(q.options.includes("Другое")){
+      const show=Array.isArray(value)
+        ?value.includes("Другое")
+        :value==="Другое";
+
+      html+=`
+        <label class="field ${show?"":"hidden"}"
+               id="otherBox${index}">
+          Свой вариант
+          <input id="other${index}"
+                 value="${escapeHTML(
+                   surveyAnswers["other"+index]||""
+                 )}">
+        </label>
+      `;
+    }
+  }
+
+  return html+"</fieldset>";
+}
+
+function renderSurvey(){
+  const current=surveySteps[surveyStep];
+  const last=surveyStep===surveySteps.length-1;
+
+  openModal(`
+    <div class="modal-inner">
+      ${header("Добавить место")}
+
+      <div class="top">
+        <span class="muted">
+          Шаг ${surveyStep+1} из 8
+        </span>
+        <b>${stepTitles[surveyStep]}</b>
+      </div>
+
+      <div class="progress">
+        ${surveySteps.map((s,i)=>`
+          <span class="${i<=surveyStep?"done":""}"></span>
+        `).join("")}
+      </div>
+
+      ${surveyStep===0?`
+        <p class="muted">
+          17 вопросов · 3–5 минут.
+          Черновик сохраняется на устройстве.
+        </p>
+
+        <p class="muted" style="margin-top:12px">
+          Для передачи наблюдения автору исследования
+          заполните оригинальную Google Форму.
+        </p>
+
+        <a class="form-link" href="${googleForm}"
+           target="_blank" rel="noopener">
+          Открыть Google Форму
+          <i data-lucide="external-link"></i>
+        </a>
+      `:""}
+
+      <div id="surveyQuestions">
+        ${current.map(questionHTML).join("")}
+      </div>
+
+      ${last?`
+        <p class="muted">
+          Перед публикацией свободные комментарии
+          будут проверяться на наличие персональных данных
+          и некорректного содержания.
+        </p>
+
+        <p class="muted" style="margin-top:12px">
+          В этой HTML-версии ответы сохраняются
+          только на вашем устройстве.
+        </p>
+      `:""}
+
+      <p class="error" id="surveyError" role="alert"></p>
+
+      <div class="form-footer">
+        ${surveyStep>0?`
+          <button class="secondary" onclick="previousStep()">
+            Назад
+          </button>
+        `:""}
+
+        <button class="primary" onclick="nextStep()">
+          ${last?"Сохранить":"Далее"}
+          <i data-lucide="arrow-right"></i>
+        </button>
+      </div>
+    </div>
+  `);
+
+  $("surveyQuestions").addEventListener("input",collectSurvey);
+  $("surveyQuestions").addEventListener("change",collectSurvey);
+}
+
+function collectSurvey(){
+  surveySteps[surveyStep].forEach(index=>{
+    const q=questions[index];
+
+    if(q.type==="text"||q.type==="textarea"){
+      surveyAnswers[index]=$("q"+index).value.trim();
+    }else{
+      const checked=Array.from(
+        document.querySelectorAll(
+          'input[name="q'+index+'"]:checked'
+        )
+      ).map(el=>el.value);
+
+      surveyAnswers[index]=q.type==="checkbox"
+        ?checked
+        :checked[0]||"";
+
+      const other=$("otherBox"+index);
+
+      if(other){
+        other.classList.toggle(
+          "hidden",
+          !checked.includes("Другое")
+        );
+
+        surveyAnswers["other"+index]=
+          $("other"+index).value.trim();
+      }
+    }
+  });
+
+  save("draft",{
+    step:surveyStep,
+    answers:surveyAnswers
+  });
+}
+
+function previousStep(){
+  collectSurvey();
+
+  if(surveyStep>0){
+    surveyStep--;
+    renderSurvey();
+  }
+}
+
+function nextStep(){
+  collectSurvey();
+
+  for(const index of surveySteps[surveyStep]){
+    const q=questions[index];
+    const value=surveyAnswers[index];
+
+    if(q.required&&(!value||value.length===0)){
+      $("surveyError").textContent=
+        "Пожалуйста, ответьте на обязательные вопросы.";
+
+      return;
+    }
+
+    const other=Array.isArray(value)
+      ?value.includes("Другое")
+      :value==="Другое";
+
+    if(other&&!surveyAnswers["other"+index]){
+      $("surveyError").textContent=
+        "Укажите свой вариант ответа.";
+
+      return;
+    }
+  }
+
+  if(surveyStep<surveySteps.length-1){
+    surveyStep++;
+    renderSurvey();
+    return;
+  }
+
+  const observations=read("observations",[]);
+
+  observations.push({
+    answers:surveyAnswers,
+    date:new Date().toISOString(),
+    allowPublication:
+      surveyAnswers[17]===questions[17].options[0]
+  });
+
+  save("observations",observations);
+  save("draft",{});
+
+  surveyStep=0;
+  surveyAnswers={};
+
+  openModal(`
+    <div class="modal-inner">
+      ${header("Спасибо!")}
+
+      <p>
+        Ваше наблюдение сохранено на устройстве.
+      </p>
+
+      <p class="muted" style="margin-top:12px">
+        Чтобы передать ответы автору исследования,
+        заполните Google Форму.
+      </p>
+
+      <a class="form-link" href="${googleForm}"
+         target="_blank" rel="noopener">
+        Открыть Google Форму
+        <i data-lucide="external-link"></i>
+      </a>
+
+      <br><br>
+
+      <button class="primary" onclick="closeModal()">
+        Готово
+      </button>
+    </div>
+  `);
+}
+
+/* Профиль */
+
+function openProfile(){
+  openModal(`
+    <div class="modal-inner">
+      ${header("Моё")}
+
+      <button class="row" onclick="showFavorites()">
+        <i data-lucide="heart"></i>
+        <span>Избранное</span>
+        <b>${favorites.length}</b>
+      </button>
+
+      <button class="row" onclick="myVisits()">
+        <i data-lucide="calendar-days"></i>
+        <span>Мои встречи</span>
+        <b>${visits.length}</b>
+      </button>
+
+      <button class="row" onclick="startSurvey()">
+        <i data-lucide="circle-plus"></i>
+        <span>Добавить место</span>
+      </button>
+
+      <button class="row" onclick="closeModal();openGoals()">
+        <i data-lucide="compass"></i>
+        <span>Цель визита</span>
+      </button>
+
+      <button class="row" onclick="openAbout()">
+        <i data-lucide="info"></i>
+        <span>О сервисе</span>
+      </button>
+
+      <br>
+
+      <p class="muted">
+        тише — сервис поиска комфортных
+        общественных пространств.
+      </p>
+    </div>
+  `);
+}
+
+function myVisits(){
+  openModal(`
+    <div class="modal-inner">
+      ${header("Мои встречи")}
+
+      ${visits.length?visits.map((v,index)=>{
+        const place=places.find(p=>p.id===v.id);
+
+        return `
+          <div style="padding:18px 0;border-bottom:1px solid #ddd">
+            <h3>${place.name}</h3>
+
+            <p class="muted">
+              ${new Date(v.time).toLocaleString("ru-RU")}
+            </p>
+
+            <p>${escapeHTML(v.zone)}</p>
+
+            <button class="row"
+                    onclick="feedback(${v.id})">
+              ${v.answered?"Ответ сохранён":"Оценить посещение"}
+            </button>
+
+            <button class="row"
+                    onclick="removeVisit(${index})">
+              Удалить встречу
+            </button>
+          </div>
+        `;
+      }).join(""):`
+        <p class="empty">Пока нет запланированных встреч.</p>
+      `}
+    </div>
+  `);
+}
+
+function removeVisit(index){
+  visits.splice(index,1);
+  save("visits",visits);
+  myVisits();
+}
+
+function openAbout(){
+  openModal(`
+    <div class="modal-inner">
+      ${header("О сервисе")}
+
+      <div class="logo">
+        <i data-lucide="audio-waveform"></i>
+        тише
+      </div>
+
+      <br>
+
+      <p>
+        «тише» помогает людям с сенсорной
+        чувствительностью заранее оценить условия
+        в общественных пространствах.
+      </p>
+
+      <br>
+
+      <p>
+        Уровень шума, освещение, людность,
+        запахи и возможности для отдыха
+        помогают подобрать подходящее место.
+      </p>
+
+      <br>
+
+      <p class="muted">
+        Это демонстрационная версия.
+        Часть карточек и фотографий иллюстративная.
+        Сенсорные условия могут меняться.
+      </p>
+
+      <br>
+
+      <a href="${googleForm}" target="_blank"
+         rel="noopener">
+        Рассказать о своём опыте
+      </a>
+    </div>
+  `);
+}
+
+/* Запуск */
+
+renderGoals();
+renderPlaces();
+icons();
+
+if(read("onboarding",false)){
+  $("onboarding").classList.add("hidden");
+  map.invalidateSize();
+}
+
+setInterval(checkReminders,30000);
+
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden)checkReminders();
+});
+
+</script>
+</body>
+</html>

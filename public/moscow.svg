@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="138" viewBox="0 0 144 138">
+<defs>
+ <linearGradient id="stone"><stop stop-color="#b5b5b5"/><stop offset=".5" stop-color="#868686"/><stop offset="1" stop-color="#666666"/></linearGradient>
+ <linearGradient id="chalk"><stop stop-color="#f6f6f6"/><stop offset=".53" stop-color="#fdfdfd"/><stop offset="1" stop-color="#c0c0c0"/></linearGradient>
+ <linearGradient id="aqua"><stop stop-color="#a4a4a4"/><stop offset="1" stop-color="#676767"/></linearGradient>
+ <linearGradient id="sea"><stop stop-color="#d0d0d0"/><stop offset="1" stop-color="#797979"/></linearGradient>
+ <linearGradient id="gold"><stop stop-color="#ebebeb"/><stop offset=".4" stop-color="#d1d1d1"/><stop offset="1" stop-color="#949494"/></linearGradient>
+ <path id="dome" d="M0 0C-2 10-19 10-19 23Q-19 34-10 37L10 37Q19 34 19 23C19 10 2 10 0 0Z"/>
+ <clipPath id="bulb"><use href="#dome"/></clipPath>
+ <g id="tower">
+ <path fill="url(#stone)" d="M-13 77V37H13V77L18 82H-18Z"/>
+ <path fill="url(#chalk)" d="M-15 37H15V41H-15ZM-13 47h26v3h-26Zm0 24h26v3h-26Zm-4 6h34v3h-34Z"/>
+ <path fill="url(#chalk)" d="M-9 71V56l4-5 5 5v15H-3V57L-5 55l-2 2v14ZM5 71V54l3-3 3 3v17H9V56l-1-2-1 2v15Z"/>
+ <path fill="#4e4e4e" d="M-6 69V58l1-1 1 1v11zm13 0V56h2v13Z"/>
+ <path stroke="#838383" d="M0 5V-10M-4-7H4" stroke-width="1.7" stroke-linecap="round"/>
+ <circle r="2.9" fill="url(#gold)" cy="1"/>
+ </g>
+ <g id="striped">
+ <use href="#tower"/><use href="#dome" fill="url(#aqua)"/>
+ <g clip-path="url(#bulb)" stroke="#eeeeee" stroke-width="4" fill="none"><path d="M6 3Q-2 14-21 17M13 8Q0 24-23 27M18 14Q6 29-20 38M22 22Q14 32-4 40"/></g>
+ </g>
+ <g id="red">
+ <use href="#tower"/><use href="#dome" fill="url(#stone)"/>
+ <g clip-path="url(#bulb)" stroke="#e2e2e2" stroke-width="4" fill="none"><path d="M-8 7Q5 13 22 17M-12 9Q-3 21 21 28M-18 17Q-5 29 21 37M-21 25Q-12 35 6 42"/></g>
+ </g>
+</defs>
+<ellipse cx="71" cy="122" rx="66" ry="13" fill="#696969" opacity=".18"/>
+<path d="M12 114L114 102L139 118L91 133L4 124Z" fill="#c6c6c6"/>
+<path d="M15 99H127V118L79 127L15 120Z" fill="url(#stone)"/>
+<path d="M113 82V113L81 122V85Z" fill="#676767"/>
+<path fill="url(#stone)" d="M45 103V65L69 16L91 65V105Z"/>
+<path d="M48 62L69 19L85 62Z" fill="url(#aqua)"/>
+<path stroke="#e0e0e0" stroke-width="3" fill="none" d="M47 64L69 19L87 64M51 55L62 60L69 53L77 60L85 55M57 44L63 47L69 43L75 47L80 44M45 67H91"/>
+<g transform="translate(69 6) scale(.43)"><use href="#tower"/><use href="#dome" fill="url(#gold)"/></g>
+<g transform="translate(39 28) scale(.78)"><use href="#red"/></g>
+<g transform="translate(101 27) scale(.81)"><use href="#striped"/></g>
+<g transform="translate(119 55) scale(.71)"><use href="#red"/></g>
+<g transform="translate(22 53) scale(.86)"><use href="#striped"/></g>
+<g transform="translate(88 54) scale(.84)"><use href="#tower"/><use href="#dome" fill="url(#sea)"/><g stroke="#f9f9f9" fill="none" stroke-width="3"><path d="M0 5Q-20 23-5 37M0 5Q20 23 5 37M0 4V36"/></g></g>
+<g transform="translate(54 41)"><use href="#red"/></g>
+<path d="M56 124V110Q57 99 68 96Q79 99 80 110V124Z" fill="url(#chalk)"/>
+<path d="M61 124V111Q62 104 68 102Q74 104 75 111V124Z" fill="#565656"/>
+<path d="M62 120H75L84 128H50Z" fill="#dedede"/>
+</svg>

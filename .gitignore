@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+data/
+*.db
+*.db-*
+node_modules/
+*.pyc

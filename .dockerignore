@@ -1,0 +1,9 @@
+*
+!server.py
+!moderate.py
+!catalog.json
+!public/
+!public/**
+!survey.py
+!survey.json
+public/telegram-setup.html

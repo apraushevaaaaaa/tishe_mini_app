@@ -3782,3 +3782,86 @@ dialog[data-screen='profile'] header h2 {
     gap: 4px;
   }
 }
+
+/* Спокойная замена фото в карточке и в списке */
+.placeholder {
+  position: relative;
+  overflow: hidden;
+  color: var(--accent);
+  background: #edf3f4;
+}
+.placeholder .ripples {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.26;
+}
+.placeholder .icon {
+  position: relative;
+  transform: translateY(-12%);
+}
+.cover .placeholder .icon {
+  width: 48px;
+  height: 48px;
+}
+.photoCredit {
+  overflow-wrap: anywhere;
+}
+.photoCredit .placeholder {
+  height: 180px;
+  border-radius: 18px;
+}
+.photoCredit + .photoCredit {
+  margin-top: 24px;
+}
+.photoConsent {
+  display: flex;
+  gap: 12px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+.photoConsent input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.photoPicker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-block: 16px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 24px;
+  color: var(--accent);
+}
+.photoPicker:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+#photoFile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#fileName {
+  overflow-wrap: anywhere;
+}
+.photoConsent input {
+  accent-color: var(--accent);
+}
+.destination .source {
+  min-height: 44px;
+  padding-block: 8px;
+  margin-bottom: 8px;
+  border-bottom: none;
+  color: var(--accent);
+}
+.destination .source svg {
+  margin-left: 0;
+}

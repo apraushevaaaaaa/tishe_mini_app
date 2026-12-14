@@ -1,6 +1,7 @@
 """Тише. Local demo or a single-instance Telegram Mini App server (Python 3.11+)."""
 
 import survey
+import photos
 import contextlib, hashlib, hmac, http.server, json, mimetypes, os, re, sqlite3
 import threading, time, urllib.parse, urllib.request, urllib.error
 from pathlib import Path
@@ -41,6 +42,7 @@ def db():
 def setup():
     Path(DB).parent.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(db()) as con, con:
+        con.executescript(photos.SCHEMA)
         con.executescript("""PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS visits(owner TEXT,id TEXT,js TEXT NOT NULL, chat INTEGER, due INTEGER, status TEXT,tries INTEGER DEFAULT 0, PRIMARY KEY(owner,id));
         CREATE TABLE IF NOT EXISTS replies(owner TEXT,id TEXT,place TEXT,answer INTEGER,time INTEGER, PRIMARY KEY(owner,id));
@@ -190,6 +192,8 @@ def api(c, owner, chat, path, method, payload, now):
         if path == "catalog":
             return {
                 "places": CAT + published(c),
+                "photos": photos.published(c),
+                "photoUpload": photos.AVAILABLE,
                 "downloads": bool(DOWNLOADS and not PROD),
                 "reminders": bool(chat and BOT and APP_URL),
                 "bot": BOTNAME if chat else "",
@@ -219,7 +223,9 @@ def api(c, owner, chat, path, method, payload, now):
             }
         raise LookupError
     if method == "DELETE" and path == "me":
-        for table in ("observations", "submissions", "visits", "replies"):
+        for row in c.execute("SELECT id FROM photos WHERE owner=?", (owner,)):
+            photos.remove_review(Path(DB).resolve().parent, row[0])
+        for table in ("photos", "observations", "submissions", "visits", "replies"):
             c.execute("DELETE FROM " + table + " WHERE owner=?", (owner,))
         return {"ok": True}
     check(method == "POST")
@@ -227,6 +233,8 @@ def api(c, owner, chat, path, method, payload, now):
     ident = d.get("id", "")
     check(isinstance(ident, str) and re.fullmatch("[a-z0-9_]{2,52}", ident))
     key = owner, ident
+    if path == "photo":
+        return photos.submit(c, owner, d, now, IDS | {p["id"] for p in published(c)})
     if path == "suggest":
         check(re.fullmatch("[a-f0-9]{24}", ident))
         answers = survey.validate(d.get("answers"))
@@ -411,6 +419,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 self.wfile.write(f.read_bytes())
             return
+        photo = re.fullmatch(r"/media/([a-f0-9]{24})/(preview|original)\.webp", path)
+        if photo and self.command in ("GET", "HEAD"):
+            with contextlib.closing(db()) as c:
+                image = photos.read(c, photo[1], photo[2] == "original")
+            return self.reply(image, content="image/webp")
         if not path.startswith("/api/"):
             f = (ROOT / (path.lstrip("/") or "index.html")).resolve()
             if (
@@ -441,7 +454,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             dq.append(now)
         owner, chat = identity(self.headers)
         length = int(self.headers.get("Content-Length", "0"))
-        check(0 <= length <= (131072 if path == "/api/suggest" else 8192))
+        check(0 <= length <= {"/api/photo": 7_000_000, "/api/suggest": 131072}.get(path, 8192))
         data = {}
         if self.command == "POST":
             check(self.headers.get_content_type() == "application/json")

@@ -61,6 +61,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     args = parser.add_subparsers(dest="cmd", required=True)
     args.add_parser("list")
+    args.add_parser("photos")
+    for cmd in ("photo-review", "photo-approve", "photo-reject"):
+        args.add_parser(cmd).add_argument("id")
     args.add_parser("research", help="Ответы для внутреннего исследования, без идентификаторов пользователей")
     accept = args.add_parser("approve")
     for key in ("id", "lat", "lon", "area"):
@@ -73,6 +76,8 @@ if __name__ == "__main__":
     a = parser.parse_args()
     server.setup()
     with contextlib.closing(server.db()) as c, c:
+        if a.cmd.startswith("photo"):
+            server.photos.moderate(c, a.cmd, getattr(a, "id", None), server.Path(server.DB).resolve().parent)
         if a.cmd == "list":
             for r in c.execute(
                 "SELECT js FROM submissions WHERE status='pending' ORDER BY created"

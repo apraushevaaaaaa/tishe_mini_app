@@ -1,0 +1,37 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_MODE: telegram
+      PORT: "3000"
+      TISHE_DB: /data/tishe.db
+      MINI_APP_URL: ${MINI_APP_URL:?Set your HTTPS URL in .env}
+      BOT_USERNAME: ${BOT_USERNAME:?Set your bot username in .env}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set your bot token in .env}
+    volumes:
+      - app_data:/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/health', timeout=4).read()"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 8s
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      SITE_URL: ${MINI_APP_URL:?Set your HTTPS URL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - proxy_config:/config
+volumes:
+  app_data:
+  certificates:
+  proxy_config:

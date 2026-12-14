@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>тише · Запуск в Telegram</title>
+<style>
+*{box-sizing:border-box}html{font:normal 100%/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#181818;background:#fff}body{margin:auto;max-width:760px;padding:28px 24px 80px}header{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:#444;margin-bottom:32px}header b{font-size:27px;color:#181818;letter-spacing:-.04em}a{color:#285261;text-underline-offset:3px}a:hover{text-decoration-thickness:2px}h1,h2,h3{line-height:1.2;letter-spacing:-.035em}h1{font-size:clamp(1.9rem,6vw,2.7rem);margin:0 0 16px}h2{font-size:1.52rem;margin:42px 0 14px;padding-top:24px;border-top:1px solid #ccc}h3{font-size:1.16rem;margin:28px 0 8px}p,ol,ul{margin:10px 0}li{margin:9px 0}li::marker{font-weight:bold;color:#326779}ol,ul{padding-left:23px}nav{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:26px 0}nav a:hover,nav a:focus-visible{border-color:#326779;background:#f6f6f6}nav a{padding:16px;border:1px solid #858585;border-radius:16px;text-decoration:none;line-height:1.48}nav b{display:block;color:#285261;font-size:18px;margin-bottom:6px}nav span{display:block;color:#333;font-size:15px}pre,aside{background:#f4f4f4;border-radius:12px;padding:15px 18px;font-size:15px;margin:16px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #326779}code{font: .92em ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}pre code{font-size:14px;line-height:1.5}aside{border-left:3px solid #326779}details{border-bottom:1px solid #ccc}details p{margin:0 0 16px}summary{cursor:pointer;padding:15px 0;font-weight:600}a:focus-visible,summary:focus-visible{outline:3px solid #326779;outline-offset:3px}.downloads{display:flex;flex-wrap:wrap;gap:6px 16px}.downloads a{display:inline-flex;align-items:center;min-height:44px}footer{margin-top:42px;color:#444;font-size:15px}section{scroll-margin:20px}@media(max-width:520px){body{padding:21px 19px 60px}nav{grid-template-columns:1fr}pre{padding:14px}header{margin-bottom:24px}}@media print{body{padding:0;font-size:11pt}nav{margin:8px 0}h2,h3{break-after:avoid}pre,li,aside,nav{break-inside:avoid}h2{margin-top:15px;padding-top:12px}.downloads{display:none}details{display:block}}
+</style>
+</head>
+<body>
+<header><b>тише</b><span>Telegram Mini App</span></header>
+<main>
+<h1>Как запустить «тише» в Telegram</h1>
+<p>Telegram открывает мини-приложение по публичному HTTPS-адресу. Сначала разместите файлы на хостинге, затем укажите адрес в настройках бота. Для демонстрации и для сбора ответов нужны разные сборки.</p>
+<nav aria-label="Выберите вариант запуска">
+<a href="#demo"><b>Показать прототип</b><span>Один файл tishe.html. Карта, фильтры, фотографии и анкета. Данные остаются на устройстве.</span></a>
+<a href="#server"><b>Запустить сервис</b><span>Архив tishe.zip. Общая база, проверка мест, ответы для исследования и напоминания от бота.</span></a>
+</nav>
+<!-- downloads -->
+<section id="bot">
+<h2>1. Создайте бота</h2>
+<ol>
+<li>В Telegram откройте <a href="https://t.me/BotFather">@BotFather</a> с синей галочкой. Нажмите «Запустить» и отправьте <code>/newbot</code>. Если у вас уже есть бот для «тише», используйте его.</li>
+<li>Укажите отображаемое имя <b>тише</b> и свободное имя пользователя латиницей с окончанием <code>bot</code>, например <code>tishe_places_bot</code>. Везде ниже замените пример на имя своего бота.</li>
+<li>Сохраните выданный токен в менеджере паролей. Он понадобится для серверного варианта. Держите его в секрете. Не вставляйте токен в HTML, адрес сайта, сообщения или открытый репозиторий.</li>
+</ol>
+</section>
+<section id="demo">
+<h2>2А. Показать прототип из одного HTML</h2>
+<ol>
+<li>Создайте на компьютере папку <code>tishe-demo</code>. Положите в неё только скачанный <code>tishe.html</code>. Переименуйте файл в <code>index.html</code>. Проверьте, что расширение не продублировалось.</li>
+<li>Войдите на <a href="https://app.netlify.com/drop">Netlify Drop</a> и перетащите туда папку. Подойдёт и другой статический HTTPS-хостинг. После публикации сайт и встроенный в него каталог станут доступны по ссылке. Токен для этой сборки не нужен.</li>
+<li>Скопируйте постоянный адрес опубликованного сайта, например <code>https://your-site.netlify.app</code>. Откройте его в приватном окне без авторизации и проверьте карту. Затем переходите к <a href="#connect">шагу 3</a>.</li>
+</ol>
+<aside>В этом варианте избранное, планы, черновики и ответы сохраняются в браузере на устройстве. После очистки данных они могут исчезнуть. Вопрос о визите появится внутри приложения. Для передачи наблюдения автору исследования можно открыть Google Форму в разделе «Добавить место».</aside>
+</section>
+<section id="server">
+<h2>2Б. Запустить сервис с базой и напоминаниями</h2>
+<p>В архиве настроены Python, база SQLite и веб-сервер Caddy с автоматическим HTTPS. Для этого варианта нужен постоянно включённый сервер с Docker Compose v2 и отдельный домен или поддомен. Выделите для приложения один экземпляр сервера.</p>
+<h3>Подготовьте домен и файлы</h3>
+<ol>
+<li>На панели домена добавьте DNS-запись типа <b>A</b> для поддомена, например <code>tishe.example.org</code>, с публичным IPv4-адресом сервера. Если настроена запись AAAA, она тоже должна вести на этот сервер. Подождите обновления DNS.</li>
+<li>Проверьте доступность входящих портов 80 и 443 и отсутствие других сервисов на этих портах. Боту понадобится исходящий доступ к <code>api.telegram.org</code>. Для работы с выделенным сервером подойдёт <a href="https://docs.docker.com/engine/install/">Docker Engine с плагином Compose</a>.</li>
+<li>Через файловый менеджер хостинга или SFTP перенесите архив <code>tishe.zip</code> в отдельную папку сервера и распакуйте. Откройте терминал в распакованной папке <code>tishe</code>, где находятся <code>compose.yaml</code> и <code>Dockerfile</code>.</li>
+</ol>
+<h3>Заполните настройки</h3>
+<p>При первом запуске создайте файл <code>.env</code> и откройте его в редакторе. Команда <code>cp -n</code> сохранит существующий файл при обновлении.</p>
+<pre><code>cp -n .env.example .env
+chmod 600 .env
+nano .env</code></pre>
+<p>Замените примеры на свои значения. Для <code>MINI_APP_URL</code> укажите корень сайта с HTTPS без пути и параметров. Имя бота укажите без знака @.</p>
+<pre><code>APP_MODE=telegram
+MINI_APP_URL=https://tishe.example.org
+BOT_USERNAME=tishe_places_bot
+TELEGRAM_BOT_TOKEN=ВСТАВЬТЕ_ТОКЕН_СВОЕГО_БОТА
+PORT=3000
+TISHE_DB=/data/tishe.db</code></pre>
+<p>В редакторе nano сохраните файл сочетанием Ctrl+O, нажмите Enter, затем Ctrl+X. При обновлении оставляйте <code>.env</code> только на сервере.</p>
+<h3>Запустите приложение</h3>
+<pre><code>docker compose config --quiet
+docker compose up -d --build
+docker compose ps</code></pre>
+<p>Проверьте в браузере адрес <code>https://tishe.example.org/api/health</code> на своём домене. Когда сертификат будет выпущен, вы увидите <code>{"status": "ok"}</code>. В рабочем режиме для загрузки каталога потребуется запуск через Telegram. Для проверки сервера в браузере достаточно страницы состояния.</p>
+<aside>База хранится в постоянном томе <code>app_data</code>. Делайте резервные копии SQLite. Команда <code>docker compose down -v</code> удалит тома вместе с данными. Для обычного перезапуска используйте <code>docker compose restart</code>.</aside>
+</section>
+<section id="connect">
+<h2>3. Привяжите сайт к боту</h2>
+<ol>
+<li>Отправьте <code>/mybots</code> в <a href="https://t.me/BotFather">@BotFather</a> и выберите своего бота. Откройте <b>Bot Settings → Configure Mini App → Enable Mini App</b>. В некоторых версиях пункт называется <b>Main Mini App</b>.</li>
+<li>Укажите HTTPS-адрес сайта из шага 2А или 2Б. Используйте адрес самого приложения. Ссылка предпросмотра в чате, ссылка на скачивание, адрес <code>/api/health</code> и ссылка на Google Форму для этого не подходят.</li>
+<li>Чтобы открыть карту из чата, отправьте <code>/setmenubutton</code> в BotFather. Выберите того же бота, укажите тот же адрес и текст кнопки <b>Открыть карту</b>.</li>
+<li>Перейдите по ссылке <code>https://t.me/tishe_places_bot?startapp</code> со своим именем бота. Проверьте и кнопку «Открыть карту» в чате. Для карточки ГЭС-2 используйте окончание <code>?startapp=ges2</code>.</li>
+</ol>
+<p>Этот проект открывается из профиля бота, кнопки меню или ссылки. Отдельный ответ бота на сообщение <code>/start</code> в сборке не предусмотрен. Входящий вебхук для напоминаний не требуется.</p>
+</section>
+<section>
+<h2>4. Проверьте анкету и напоминания</h2>
+<p>Откройте «Добавить место». В анкете 17 пронумерованных вопросов и дополнительное поле о запахах. Черновик сохраняется между шагами. Есть отдельная <a href="https://docs.google.com/forms/d/e/1FAIpQLSehbfdmzjApWuryH5_9nahM8_ddTfLD4NPPvxLi4VNqkezMxQ/viewform">Google Форма для участников</a>. Достаточно заполнить одну анкету.</p>
+<p>В серверной версии ответы из приложения попадают в SQLite. При выборе «Нет» в вопросе 17 ответ доступен для внутреннего исследования. При выборе «Да» наблюдение поступает на проверку. Публикация выполняется вручную. Google Форма принимает ответы отдельно. Автоматической синхронизации с Google нет.</p>
+<p>Для проверки напоминаний откройте приложение через бота, выберите место, сохраните будущую встречу, включите напоминание и разрешите боту присылать сообщения. Выберите интервал в один час. Время считается от начала встречи. Отправки с 22:00 до 09:00 переносятся на утро по местному времени. В сообщении нажмите «Ответить» и проверьте вопрос о посещении.</p>
+<h3>Управление данными на сервере</h3>
+<p>Выполняйте команды в каталоге проекта. Первая показывает заявки на проверку, вторая — статистику опроса после визита, третья — ответы для внутреннего исследования. Обеспечьте доступ к этим данным только ответственной команде.</p>
+<pre><code>docker compose exec app python3 moderate.py list
+docker compose exec app python3 moderate.py feedback
+docker compose exec app python3 moderate.py research</code></pre>
+<p>Порядок проверки и публикации описан в <code>README.md</code>. Перед открытым сбором ответов укажите оператора, правила обработки данных, сроки хранения и способ связи. Сверьте права на публикацию материалов.</p>
+</section>
+<section>
+<h2>Если что-то пошло не так</h2>
+<details><summary>На сайте запрашивается запуск из Telegram</summary><p>Для серверной версии это ожидаемо. Проверьте <code>/api/health</code> и откройте сайт кнопкой бота. Если ошибка повторяется, проверьте, что токен относится именно к этому боту, а время на сервере актуально. После изменений в .env запустите <code>docker compose up -d</code>.</p></details>
+<details><summary>HTTPS ещё не работает</summary><p>Проверьте DNS, порты 80 и 443 и адрес в .env. Посмотрите журнал командой <code>docker compose logs --tail=60 https app</code>. Не публикуйте секреты или ответы участников.</p></details>
+<details><summary>Бот не присылает вопрос</summary><p>Убедитесь, что запущена серверная версия, диалог с ботом доступен, напоминание включено и в карточке встречи написано «Бот напишет в Telegram». Если вы уже ответили или отменили посещение, отправка отменяется.</p></details>
+</section>
+</main>
+<footer><a href="https://core.telegram.org/bots/webapps#launching-the-main-mini-app">Документация Telegram</a> · <a href="https://core.telegram.org/bots/webapps#launching-mini-apps-from-the-menu-button">Кнопка меню</a></footer>
+</body></html>

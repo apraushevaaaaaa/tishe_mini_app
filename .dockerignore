@@ -1,5 +1,6 @@
 *
 !server.py
+!photos.py
 !moderate.py
 !catalog.json
 !public/

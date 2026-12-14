@@ -1,22 +1,10 @@
 import { surveyUI, localSummary } from './survey.js'
 import { activities } from './activities.js'
 import { setupMap } from './map.js'
-import {
-  ic,
-  esc,
-  catnames,
-  caticons,
-  cat,
-  symbol,
-  noiseMark,
-  noiseNames,
-  cityTZ,
-  question,
-  answers,
-  wave,
-} from './ui.js'
-import credits from './credits.json'
+import { ic, esc, catnames, caticons, cat, noiseMark, noiseNames, cityTZ, question, answers, wave } from './ui.js'
+import { image, placeholder, gallery, photosFor, uploadForm, uploadPhoto } from './photos.js'
 import guides from './guides.json'
+import destinations from './destinations.json'
 const $ = (s) => document.querySelector(s),
   root = $('#root'),
   modal = $('#modal'),
@@ -148,15 +136,18 @@ function notice(msg, delay = 3300) {
   t.textContent = msg
   toaster = setTimeout(() => (t.hidden = true), delay)
 }
-const pic = (p) => window.PICS?.[p.img] || 'images/' + p.img + '.webp'
-const image = (p) =>
-  p.img
-    ? '<img src="' +
-      pic(p) +
-      '" alt="' +
-      (p.img >= 100 ? esc(p.name) : 'Иллюстрация к категории места') +
-      '" loading="lazy">'
-    : '<div class="placeholder">' + ic(symbol(p), 36) + '</div>'
+document.addEventListener(
+  'error',
+  (event) => {
+    const img = event.target
+    if (!img.matches?.('img[data-photo]')) return
+    const place = find(img.dataset.photo)
+    if (!place) return
+    if (place.photos?.length === 1) img.closest('.cover')?.querySelector('.imglabel')?.remove()
+    img.outerHTML = placeholder(place)
+  },
+  true,
+)
 async function request(path, data, method) {
   if (standalone) return demo
   const response = await fetch('api/' + path, {
@@ -624,6 +615,24 @@ function external(url, label) {
     '</a>'
   )
 }
+function venueLinks(p) {
+  const url = destinations[p.id]
+  if (Array.isArray(url)) {
+    return external(url[0], 'Старый Арбат в Яндекс Картах') + external(url[1], 'Новый Арбат в Яндекс Картах')
+  }
+  if (url && p.id !== 'green') {
+    return external(url, url.startsWith('https://yandex.ru/maps/') ? 'Открыть в Яндекс Картах' : 'Сайт места')
+  }
+  const query = [p.name, p.city, p.point && p.addr].filter(Boolean).join(', ')
+  const search = external('https://yandex.ru/maps/?text=' + encodeURIComponent(query), 'Найти в Яндекс Картах')
+  if (p.id !== 'green') return search
+  return (
+    search +
+    '<p class="caption">Возможное совпадение. Адрес в анкете не указан.</p>' +
+    external(url, '«Зелёное место» на Плесецкой, 14')
+  )
+}
+
 function guideLinks(p) {
   const links = guides[p.id] || [['Рекомендации площадки', p.source]]
   const domain = new URL(links[0][1]).hostname.replace(/^www[.]/, '')
@@ -662,7 +671,7 @@ function openPlace(id, recenter = true) {
   detail.hidden = false
   detail.classList.toggle('noPic', hidePictures)
   if (recenter && mobile()) setHeight('full')
-  const src = credits[p.img],
+  const src = p.photos?.length,
     guide = p.source,
     known = plans.find((x) => x.place === id)
   const metrics = [
@@ -682,7 +691,7 @@ function openPlace(id, recenter = true) {
       : '<div class="cover">' +
         image(p) +
         (src
-          ? action('credit:' + p.id, ic('Image', 14) + (p.img >= 100 ? 'Фотография' : 'Иллюстрация'), 'imglabel')
+          ? action('credit:' + p.id, ic('Image', 14) + (src > 1 ? 'Фото · ' + src : 'Фотография'), 'imglabel')
           : '') +
         '</div>') +
     '<div class="placeContent"><h1>' +
@@ -699,6 +708,9 @@ function openPlace(id, recenter = true) {
           'address',
         )
       : '<p>' + esc(p.addr) + '</p>') +
+    '<div class="destination">' +
+    venueLinks(p) +
+    '</div>' +
     (guide
       ? action('guide', ic('BookOpen', 18) + 'Подготовиться к визиту' + ic('ChevronDown', 17), 'jumpGuide')
       : '') +
@@ -742,6 +754,9 @@ function openPlace(id, recenter = true) {
       'rowlink',
     ) +
     (when ? '<p class="caption">' + timeHint(p, when) + '</p>' : '') +
+    (config.photoUpload && !standalone && !p.personal
+      ? action('upload:' + id, ic('Image', 19) + 'Добавить фото' + ic('ChevronRight', 18), 'rowlink')
+      : '') +
     action(
       'feedback:' + (known?.id || 'at_' + id),
       ic('MessageCircle', 18) +
@@ -1281,7 +1296,7 @@ function info() {
             '<div class="key">' + noiseMark(i, 20) + '<b>' + noiseNames[i] + '</b><span>' + t + '</span></div>',
         )
         .join('') +
-      '<p>По умолчанию значки показывают тип места. Нажмите «Шум на карте», чтобы увидеть уровень шума. Цифра на метке показывает, сколько мест рядом. Нажмите, чтобы приблизить карту.</p><h3>Откуда данные</h3><p>Срез опроса «тише» за ноябрь и декабрь 2026 года. Оценки описывают конкретный визит. Прогнозов и замеров в реальном времени нет. Отсутствие сведений не означает отсутствие раздражителя.</p><p>Для музеев ссылки на источники приведены в карточках. Иллюстрации показывают тип места. Нажмите на подпись фото, чтобы открыть снимок и узнать автора.</p>' +
+      '<p>По умолчанию значки показывают тип места. Нажмите «Шум на карте», чтобы увидеть уровень шума. Цифра на метке показывает, сколько мест рядом. Нажмите, чтобы приблизить карту.</p><h3>Откуда данные</h3><p>Срез опроса «тише» за ноябрь и декабрь 2026 года. Оценки описывают конкретный визит. Прогнозов и замеров в реальном времени нет. Отсутствие сведений не означает отсутствие раздражителя.</p><p>Для музеев ссылки на источники приведены в карточках. Волны и значок категории означают, что снимка пока нет. Нажмите на подпись фото, чтобы открыть снимок и узнать автора.</p>' +
       (config.downloads
         ? '<a class="source" href="downloads/tishe.zip" download>Скачать исходный код · ZIP</a><a class="source" href="downloads/tishe.html" download>Скачать автономную версию · HTML</a>'
         : '') +
@@ -1653,24 +1668,24 @@ async function perform(cmd, b) {
       info()
       break
     case 'credit': {
-      const p = find(k),
-        [author, url] = credits[p.img]
-      dialog(
-        'credit',
-        p.img < 100 ? 'Иллюстрация' : 'Фотография',
-        '<img class="bigphoto" src="' +
-          pic(p) +
-          '" alt="' +
-          (p.img < 100 ? 'Иллюстрация к категории' : esc(p.name)) +
-          '"><p>' +
-          (p.img < 100
-            ? 'Тематическое изображение. Реальная обстановка может отличаться.'
-            : 'Внешний вид здания на момент съёмки. Кадр адаптирован для карточки.') +
-          '</p>' +
-          external(url, esc(author)),
-      )
+      const p = find(k)
+      dialog('credit', p.photos.length > 1 ? 'Фотографии' : 'Фотография', gallery(p, external))
       break
     }
+    case 'upload':
+      if (config.photoUpload && !standalone) {
+        dialog('upload', 'Добавить фото', uploadForm(find(k)), submit('sendphoto:' + k, 'Отправить на проверку'))
+        $('#photoFile').onchange = (e) => {
+          $('#fileName').textContent = e.target.files[0]?.name || ''
+        }
+      }
+      break
+    case 'sendphoto':
+      if (standalone || !config.photoUpload) break
+      await uploadPhoto(k, uid(), request)
+      close()
+      notice('Фото отправлено на проверку.')
+      break
     case 'privacy':
       dialog(
         'privacy',
@@ -1678,7 +1693,7 @@ async function perform(cmd, b) {
         '<p>Избранное, поиск по фильтрам и черновики хранятся на устройстве. Координаты не записываются в профиль. При загрузке новых участков карты OpenFreeMap может видеть адрес устройства и область просмотра.</p><p>' +
           (standalone
             ? 'Это автономная версия. Встречи, новые места и ответы сохраняются на этом устройстве.'
-            : 'Сервис хранит планы встреч, добровольные ответы и заявки в базе. Бот использует ID Telegram для включённых напоминаний. Перед отправкой можно проверить текст приглашения.') +
+            : 'Сервис хранит планы встреч, добровольные ответы, фото и заявки в базе. Бот использует ID Telegram для включённых напоминаний. Перед отправкой можно проверить текст приглашения.') +
           '</p>' +
           action('wipe', 'Удалить мои данные', 'rowlink'),
       )
@@ -1687,7 +1702,7 @@ async function perform(cmd, b) {
       dialog(
         'wipe',
         'Очистить данные?',
-        '<p>Встречи, ответы, ваши заявки, избранное и настройки будут удалены.</p>',
+        '<p>Встречи, ответы, ваши фото, заявки, избранное и настройки будут удалены.</p>',
         action('close', 'Отмена', 'soft') + submit('erase', 'Удалить'),
       )
       break
@@ -1795,7 +1810,7 @@ async function perform(cmd, b) {
   }
 }
 document.addEventListener('click', async (e) => {
-  const link = e.target.closest('.visit-guide a, a.formLink')
+  const link = e.target.closest('.visit-guide a, .photoCredit a, .destination a, a.formLink')
   if (link && telegram && link.protocol === 'https:' && tg.isVersionAtLeast('6.1') && !e.metaKey && !e.ctrlKey) {
     try {
       tg.openLink(link.href)
@@ -1806,7 +1821,7 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-do]')
   if (!b || loading) return
   const cmd = b.dataset.do
-  const wait = /^(savevisit|sendplace|answer|erase|delete|toggle)\b/.test(cmd)
+  const wait = /^(savevisit|sendphoto|sendplace|answer|erase|delete|toggle)\b/.test(cmd)
   if (wait) {
     loading = true
     b.disabled = true
@@ -1929,6 +1944,7 @@ async function init() {
     for (const a of me.replies) if (a.id.startsWith('at_')) put('response' + a.place, a.answer)
   }
   places = [...config.places, ...local]
+  for (const place of config.places) place.photos = photosFor(place, config.photos)
   plans = plans.filter((v) => find(v.place))
   if (!Object.prototype.hasOwnProperty.call(goals, goal)) goal = ''
   if (!cityList().includes(city)) city = 'Москва'

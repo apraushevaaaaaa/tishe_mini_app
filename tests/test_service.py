@@ -64,7 +64,8 @@ class Service(unittest.TestCase):
         self.assertIn("ges2", s.IDS)
         self.assertEqual(len([v for v in s.CAT if v["id"] == "remy"]), 1)
         for p in s.CAT:
-            self.assertTrue((s.ROOT / f"images/{p['img']}.webp").exists())
+            if p.get("img"):
+                self.assertTrue((s.ROOT / f"images/{p['img']}.webp").exists())
             self.assertTrue(p["source"].startswith("https://") or p.get("period"))
             self.assertTrue(0 <= p["noise"] <= 4)
 

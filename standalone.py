@@ -44,13 +44,14 @@ def make(out, client=None):
     html = re.sub('<link rel="stylesheet".*?\n', "", html).replace(
         "</head>", "<style>" + css + "</style></head>"
     )
+    photos = json.loads((base / "src/credits.json").read_text())
     payload = {
         "CATALOG": json.loads((base / "catalog.json").read_text()),
         "LOGO": logo,
         "CHURCH": "data:image/svg+xml;base64," + encode(web / "moscow.svg"),
         "PICS": {
-            f.stem: "data:image/webp;base64," + encode(f)
-            for f in (web / "images").glob("*.webp")
+            str(row["file"]): "data:image/webp;base64," + encode(web / "images" / f"{row['file']}.webp")
+            for row in photos.values()
         },
         "OFFLINE": {f.stem: encode(f) for f in (web / "atlas").glob("*.gz")},
     }

@@ -1,0 +1,5 @@
+project_id = "rccjmwpxzzndazzqsctt"
+
+# Authentication is verified inside the function using the Telegram bot HMAC.
+[functions.tishe-submit]
+verify_jwt = false

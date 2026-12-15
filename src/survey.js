@@ -34,6 +34,8 @@ export function surveyUI({
   read,
   put,
   offline,
+  cloud,
+  canPost,
   request,
   uid,
   city,
@@ -41,6 +43,7 @@ export function surveyUI({
   photos,
   publish,
 }) {
+  const draftOnly = offline && !canPost
   let d, step, viewer, target, attachment, activeKey
   const $ = (s) => modal.querySelector(s)
   const save = () => put(activeKey, { step, d })
@@ -303,18 +306,22 @@ export function surveyUI({
       'add',
       d.target ? 'Дополнить сведения' : 'Добавить место',
       progress +
-        (offline && step === 0
-          ? '<p class="offlineNote">На этом устройстве можно сохранить черновик. Для публикации нужен сервер «тише».</p>'
+        (draftOnly && step === 0
+          ? cloud
+            ? '<p class="offlineNote">Для публикации откройте ТИШЕ через меню бота в Telegram. В браузере доступен черновик.</p>'
+            : '<p class="offlineNote">На этом устройстве можно сохранить черновик. Для публикации нужен сервер «тише».</p>'
           : '') +
         (step === 0 ? location() : question()) +
         '<p role="alert" class="formerror"></p>' +
-        (offline && step === 4
-          ? '<p class="offlineNote">Это автономная версия. Здесь можно заполнить черновик. Для публикации откройте серверную версию «тише».</p>'
+        (draftOnly && step === 4
+          ? cloud
+            ? '<p class="offlineNote">Черновик останется в браузере. Для публикации откройте приложение через меню бота в Telegram.</p>'
+            : '<p class="offlineNote">Это автономная версия. Здесь можно заполнить черновик. Для публикации откройте серверную версию «тише».</p>'
           : '') +
         action('dropdraft', 'Очистить черновик', 'textbutton'),
       (step ? action('prevpage', 'Назад', 'soft previous') : '') +
         (step === 4
-          ? offline
+          ? draftOnly
             ? submit('survey:draft', 'Сохранить черновик')
             : submit('sendplace', 'Опубликовать')
           : submit('nextpage', 'Далее' + ic('ArrowRight', 18))),
@@ -408,7 +415,7 @@ export function surveyUI({
     }
   }
   async function finish() {
-    if (step !== 4 || !validate() || offline) return
+    if (step !== 4 || !validate() || draftOnly) return
     save()
     const payload = { ...d }
     if ($('#photoFile')?.files.length) payload.photo = await readPhoto()
@@ -438,7 +445,7 @@ export function surveyUI({
       )
     } catch (e) {
       error(
-        e instanceof TypeError
+        e instanceof TypeError || e.name === 'AbortError'
           ? 'Проверьте соединение и повторите отправку. Черновик сохранён.'
           : e.message || 'Нет подтверждения от сервера. Попробуйте ещё раз.',
       )

@@ -7,3 +7,5 @@ data/
 *.db-*
 node_modules/
 *.pyc
+supabase/.temp/
+supabase/.branches/

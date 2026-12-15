@@ -22,6 +22,11 @@ const url = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   const count = async (n) => assert.equal(await p.locator('.card').count(), n)
   const ok = async (s) => assert(await p.locator(s).first().isVisible(), s)
   await p.goto(url, { waitUntil: 'domcontentloaded' })
+  const heading = await p.locator('.introTitle h2').evaluate((el) => {
+    const style = getComputedStyle(el)
+    return [style.fontFamily.split(',')[0], style.fontWeight]
+  })
+  assert.deepEqual(heading, ['Nunito', '600'])
   await tap('close')
   await cmd('open:pena').waitFor({ state: 'visible' })
   await count(17)
@@ -30,7 +35,7 @@ const url = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   assert.equal(
     await p.evaluate(
       () =>
-        document.fonts.check('500 32px Lora', 'куда') &&
+        document.fonts.check('600 32px Nunito', 'куда') &&
         document.fonts.check('16px Manrope', 'Москва') &&
         document.fonts.check('600 30px Nunito', 'тише'),
     ),
@@ -93,6 +98,9 @@ const url = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   await p.waitForTimeout(650)
   await tap('close')
   await tap('profile')
+  await p.evaluate(() => document.fonts.ready)
+  assert.match(await p.locator('#hello').evaluate((el) => getComputedStyle(el).fontFamily), /^Lora/)
+  assert(await p.evaluate(() => document.fonts.check('500 32px Lora', 'привет')))
   assert.equal(await p.locator('[data-do=inbox]').count(), 0)
   await tap('maptab')
   await p.setViewportSize({ width: 1366, height: 840 })

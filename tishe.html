@@ -9441,6 +9441,19 @@ button {
 #modal[data-screen='onboarding'] {
   height: var(--viewport, 100dvh);
 }
+#modal[data-screen='onboarding'] .introTitle h2 {
+  font-family: Nunito, sans-serif;
+  font-weight: 600;
+}
+#modal .welcomeBar .iconbtn.skip {
+  justify-content: center;
+}
+#modal .interest > svg.icon {
+  stroke-width: 1.1;
+}
+#modal .welcome {
+  scroll-padding-bottom: calc(96px + var(--safe));
+}
 #modal[data-screen='onboarding'][data-first='true'] .scene {
   filter: none;
 }
@@ -17240,11 +17253,9 @@ Suggested solution: ${env.workaround}`;
   var pref = read("settings", {});
   var city = pref.city || "Москва";
   var category = 0;
-  var filters = pref.filters || {};
-  var goal = pref.goal || "";
+  var filters = {};
+  var goalIds = [];
   var sort = "best";
-  delete filters.same;
-  if (["Тихая или не отмечена", "Не отмечена"].includes(filters.music)) delete filters.music;
   var pendingDetail = false;
   var previousView = "mid";
   var focusId = "";
@@ -17266,7 +17277,8 @@ Suggested solution: ${env.workaround}`;
   var chevron = ic("ChevronDown", 16);
   var count = (n, a = "место", b = "места", c = "мест") => n + " " + (n % 100 >= 11 && n % 100 <= 14 ? c : n % 10 === 1 ? a : [2, 3, 4].includes(n % 10) ? b : c);
   function persist() {
-    put("settings", { city, filters, goal });
+    put("settings", { ...pref, city });
+    saveVisit();
     put("fav", fav);
     put("low", low);
     put("hidePictures", hidePictures);
@@ -17313,6 +17325,10 @@ Suggested solution: ${env.workaround}`;
   }
   function adaptTG() {
     if (!telegram) return;
+    window.addEventListener("hashchange", () => {
+      const data = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+      if (data && data !== tg.initData) location.reload();
+    });
     tg.ready();
     tg.expand();
     if (tg.isVersionAtLeast("6.1")) {
@@ -17353,47 +17369,63 @@ Suggested solution: ${env.workaround}`;
     q.blur();
   });
   var goals = {
-    talk: [
-      "Спокойно поговорить",
-      "MessageCircle",
-      "Тихие кафе, где во время визита было мало людей.",
-      "Поговорить"
-    ],
-    eat: ["Поесть или выпить кофе", "Coffee", "Кафе, пекарни и рестораны с отзывами об обстановке.", "Поесть"],
-    walk: ["Погулять", "Trees", "Улицы и парки. Для «Царицына» есть схема прогулки.", "Прогулка"],
-    art: ["Сходить в музей", "Landmark", "Музеи и культурные центры с советами для визита.", "В музей"],
-    study: [
-      "Почитать или поработать",
-      "BookOpen",
-      "Кафе и библиотеки, где было тихо и немноголюдно.",
-      "Поработать"
-    ],
-    rest: [
-      "Отдохнуть от шума",
-      "Headphones",
-      "Места с тихой зоной или отдельной комнатой для отдыха.",
-      "Отдохнуть"
-    ]
+    talk: ["Спокойно поговорить", "MessageCircle", "Поговорить"],
+    eat: ["Поесть или выпить кофе", "Coffee", "Поесть"],
+    walk: ["Погулять", "Trees", "Прогулка"],
+    art: ["Посетить выставку или музей", "Landmark", "В музей"],
+    study: ["Поработать или поучиться", "BookOpen", "Поработать"],
+    rest: ["Отдохнуть", "Headphones", "Отдохнуть"],
+    together: ["Провести время с близкими", "UsersRound", "С близкими"],
+    inclusive: ["Посетить инклюзивное пространство", "Accessibility", "Инклюзия"]
   };
-  var intent = "";
+  var intent = [];
   var destination = "";
-  var rememberIntro = telegram ? /^[1-9]\d*$/.test(tg.initDataUnsafe?.user?.id) : !tg?.platform || tg.platform === "unknown";
-  function finishIntro() {
-    if (modal.dataset.screen === "onboarding" && modal.dataset.first === "true" && rememberIntro)
-      put("lakeIntro", true);
+  var visitKey = "tishe:visit";
+  var visitId = "";
+  var introClosed = false;
+  async function restoreVisit() {
+    try {
+      if (telegram) {
+        const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tg.initData));
+        visitId = Array.from(new Uint8Array(hash)).join(".");
+      } else visitId = owner;
+      const navigation = performance.getEntriesByType("navigation")[0];
+      if (!["reload", "back_forward"].includes(navigation?.type)) return;
+      const snapshot = JSON.parse(sessionStorage.getItem(visitKey));
+      if (snapshot?.id !== visitId || snapshot.city !== city || !snapshot.closed) return;
+      if (!Array.isArray(snapshot.goals) || !snapshot.filters || typeof snapshot.filters !== "object") return;
+      goalIds = [...new Set(snapshot.goals.filter((id) => Object.hasOwn(goals, id)))];
+      filters = snapshot.filters;
+      introClosed = true;
+    } catch {
+    }
+  }
+  function saveVisit() {
+    if (!visitId) return;
+    try {
+      sessionStorage.setItem(
+        visitKey,
+        JSON.stringify({ id: visitId, city, goals: goalIds, filters, closed: introClosed })
+      );
+    } catch {
+    }
+  }
+  function goalLabel(full = false) {
+    if (goalIds.length === 1) return goals[goalIds[0]][full ? 0 : 2];
+    return goalIds.length ? count(goalIds.length, "цель", "цели", "целей") : full ? "Выбрать" : "Цель визита";
   }
   function chooseGoal(first = false) {
-    intent = goal;
+    intent = [...goalIds];
     destination = city;
     modal.dataset.screen = "onboarding";
     modal.dataset.first = String(first);
     modal.oninput = modal.onchange = null;
     modal.setAttribute("aria-labelledby", "modalTitle");
     const logo = '<div class="logo"><img alt="" src="' + (window.LOGO || "icon.svg") + '"><span>тише</span></div>';
-    modal.innerHTML = '<div class="scene" aria-hidden="true">' + logo + '</div><div class="scroll dialogbody welcome"><div class="introBody"><div class="welcomeBar">' + logo + '<label class="where">' + ic("MapPin", 17) + "<span></span>" + chevron + '<select aria-label="Город">' + cityList().map((c) => "<option " + (c === city ? "selected" : "") + ">" + esc(c) + "</option>").join("") + "</select></label>" + action("close", first ? "Пропустить" : "Отмена", "skip") + '</div><div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2>' + (first ? waves : "") + '</div><p id="goalHelp" aria-live="polite"></p><div class="interests" role="group" aria-labelledby="modalTitle" aria-describedby="goalHelp">' + Object.entries(goals).map(
+    modal.innerHTML = '<div class="scene" aria-hidden="true">' + logo + '</div><div class="scroll dialogbody welcome"><div class="introBody"><div class="welcomeBar">' + logo + '<label class="where">' + ic("MapPin", 17) + "<span></span>" + chevron + '<select aria-label="Город">' + cityList().map((c) => "<option " + (c === city ? "selected" : "") + ">" + esc(c) + "</option>").join("") + "</select></label>" + (first ? iconBtn("close", "Закрыть онбординг", "X", 22, "skip") : action("close", "Отмена", "skip")) + '</div><div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2>' + (first ? waves : "") + '</div><p id="goalHelp" aria-live="polite"></p><div class="interests" role="group" aria-labelledby="modalTitle" aria-describedby="goalHelp">' + Object.entries(goals).map(
       ([v, [n]]) => action(
         "setgoal:" + v,
-        activities[v] + "<span>" + n + "</span><i>" + ic("Check", 16) + "</i>",
+        (activities[v] || ic(goals[v][1], 40)) + "<span>" + n + "</span><i>" + ic("Check", 16) + "</i>",
         "interest " + v,
         'aria-pressed="false"'
       )
@@ -17411,17 +17443,16 @@ Suggested solution: ${env.workaround}`;
   }
   function goalResults() {
     const f = destination === city ? filters : {};
-    return places.filter((p) => !p.personal && p.city === destination && passes(p, f, intent));
+    return places.filter((p) => !p.personal && p.city === destination && matchScore(p, f, intent) >= 0);
   }
   function refreshGoal() {
     const n = goalResults().length;
     for (const btn of modal.querySelectorAll(".interest"))
-      btn.setAttribute("aria-pressed", String(btn.dataset.do === "setgoal:" + intent));
+      btn.setAttribute("aria-pressed", String(intent.includes(btn.dataset.do.slice("setgoal:".length))));
     $(".where span").textContent = destination;
-    const hint2 = intent ? goals[intent][2] : "Выберите занятие. Мы учтём шум, свет и количество людей.";
-    $("#goalHelp").textContent = n ? hint2 : "Мест пока нет. Попробуйте другую цель или город.";
+    $("#goalHelp").textContent = n ? "Можно выбрать несколько вариантов" : "Можно выбрать несколько вариантов. Мест пока нет. Измените выбор или город.";
     const confirm = modal.querySelector('[data-do="confirmgoal"]');
-    confirm.innerHTML = "<span>" + (n ? intent || destination === city && Object.keys(filters).length ? "Показать " + count(n) : "Все места на карте" : "Показать все места") + "</span>" + ic("ArrowRight", 23);
+    confirm.innerHTML = "<span>" + (n ? intent.length || destination === city && Object.keys(filters).length ? "Показать " + count(n) : "Все места на карте" : "Показать · 0 мест") + "</span>" + ic("ArrowRight", 23);
   }
   var choices = {
     area: ["Район или метро", []],
@@ -17439,7 +17470,27 @@ Suggested solution: ${env.workaround}`;
     smell: "Без заметных запахов",
     guide: "Есть рекомендации площадки"
   };
-  function passes(p, f = filters, g = goal) {
+  function matchesGoal(p, id) {
+    switch (id) {
+      case "eat":
+        return cat(p) === 1;
+      case "walk":
+        return ["arbat", "tsar"].includes(p.id) || ["Парк", "Улицы", "Сквер"].includes(p.kind);
+      case "talk":
+        return cat(p) === 1 && p.noise === 0 && p.crowd === "Мало людей" && p.music !== "Громкая";
+      case "study":
+        return p.noise === 0 && [1, 3].includes(cat(p)) && ["Мало людей", "Умеренно"].includes(p.crowd);
+      case "rest":
+        return p.quiet;
+      case "art":
+        return cat(p) === 2;
+      case "together":
+        return [1, 2].includes(cat(p)) || matchesGoal(p, "walk");
+      case "inclusive":
+        return Boolean(guides_default[p.id]?.length);
+    }
+  }
+  function matchScore(p, f, ids) {
     const visitor = p.reports?.traits;
     const visitorLight = p.community || visitor && (!p.light || p.light === "Нет данных");
     if (visitor)
@@ -17450,41 +17501,39 @@ Suggested solution: ${env.workaround}`;
         quiet: p.quiet ?? visitor.quiet,
         consistentLight: visitor.consistentLight
       };
-    if (g === "eat" && cat(p) !== 1) return false;
-    if (g === "walk" && !["arbat", "tsar"].includes(p.id) && !["Парк", "Улицы", "Сквер"].includes(p.kind))
-      return false;
-    if (g === "talk" && !(cat(p) === 1 && p.noise === 0 && p.crowd === "Мало людей" && p.music !== "Громкая"))
-      return false;
-    if (g === "study" && !(p.noise === 0 && [1, 3].includes(cat(p)) && ["Мало людей", "Умеренно"].includes(p.crowd)))
-      return false;
-    if (g === "rest" && !p.quiet) return false;
-    if (g === "art" && cat(p) !== 2) return false;
-    if (f.area && p.area !== f.area && p.district !== f.area) return false;
-    if (f.noise && noiseNames[p.noise] !== f.noise) return false;
+    if (f.area && p.area !== f.area && p.district !== f.area) return -1;
+    if (f.noise && noiseNames[p.noise] !== f.noise) return -1;
     if (f.music && !(f.music === "Тихая или без музыки" ? ["Тихая", "Не было"].includes(p.music) : f.music === "Без музыки" ? p.music === "Не было" : p.music === f.music))
-      return false;
-    if (f.people && p.crowd !== f.people) return false;
+      return -1;
+    if (f.people && p.crowd !== f.people) return -1;
     if (f.light) {
       const wanted = f.light === "Естественное" ? "днев" : f.light.toLowerCase().slice(0, 4);
-      if (visitorLight ? !p.consistentLight.some(
+      if (visitorLight ? !p.consistentLight?.some(
         (x) => x === (f.light === "Дневное" ? "Естественное" : f.light) || f.light === "Умеренное" && x === "Умеренное искусственное"
       ) : !p.light?.toLowerCase().includes(wanted))
-        return false;
+        return -1;
     }
     if (f.quiet && !p.quiet || f.flicker && p.flicker !== "Нет" || f.smell && !p.smell?.startsWith("Не заметил") && !p.smell?.startsWith("Выраженных") || f.guide && !p.source)
-      return false;
-    return true;
+      return -1;
+    if (!ids.length) return 0;
+    const hits = ids.filter((id) => matchesGoal(p, id)).length;
+    return hits || -1;
   }
-  function results(f = filters, g = goal) {
+  function results(f = filters) {
+    const scores = /* @__PURE__ */ new Map();
     const query = textMatch(q.value);
     let a = places.filter((p) => {
       if (showFav)
         return (collection?.mine ? additions : fav).includes(p.id) && (!query || textMatch(p.name + p.addr + p.area + p.city).includes(query));
-      if (p.personal || p.city !== city || category && cat(p) !== category || !passes(p, f, g)) return false;
+      if (p.personal || p.city !== city || category && cat(p) !== category) return false;
+      const score = matchScore(p, f, goalIds);
+      if (score < 0) return false;
+      scores.set(p, score);
       return !query || textMatch(
         [p.name, p.kind, p.addr, p.area, p.district, p.tags, p.feature, p.city, catnames[cat(p)]].join(" ")
       ).includes(query);
     });
+    if (!showFav && goalIds.length > 1) a.sort((a2, b) => scores.get(b) - scores.get(a2));
     if (sort === "quiet") a.sort((a2, b) => a2.noise - b.noise);
     if (sort === "abc") a.sort((a2, b) => a2.name.localeCompare(b.name, "ru"));
     if (sort === "near" && myPos) a.sort((a2, b) => distance(a2) - distance(b));
@@ -17522,9 +17571,9 @@ Suggested solution: ${env.workaround}`;
     $("#filters").innerHTML = ic("SlidersHorizontal", 23) + (c ? "<b>" + c + "</b>" : "");
     $("#when").innerHTML = action(
       "goal",
-      ic(goal ? goals[goal][1] : "MessageCircle", 18) + "<span>" + (goal ? goals[goal][3] : "Цель визита") + "</span>" + chevron,
-      "pill " + (goal ? "active" : ""),
-      'aria-label="Цель визита' + (goal ? " · " + esc(goals[goal][3]) + " · " + esc(goals[goal][0]) : "") + '"'
+      ic(goals[goalIds[0]]?.[1] || "MessageCircle", 18) + "<span>" + goalLabel() + "</span>" + chevron,
+      "pill " + (goalIds.length ? "active" : ""),
+      'aria-label="Цель визита' + (goalIds.length ? " · " + goalIds.map((id) => esc(goals[id][0])).join(", ") : "") + '"'
     );
     $("#categories").innerHTML = catnames.slice(0, 5).map(
       (n, i) => action(
@@ -17557,7 +17606,7 @@ Suggested solution: ${env.workaround}`;
     let list = results(), y = $("#results").scrollTop;
     current = list;
     $("#clear").hidden = !q.value;
-    const heading = showFav ? collection?.mine ? "Мои добавления" : "Избранное" : q.value ? "Результаты" : goal || category || Object.keys(filters).length ? "Подходящие места" : "Места в городе";
+    const heading = showFav ? collection?.mine ? "Мои добавления" : "Избранное" : q.value ? "Результаты" : goalIds.length || category || Object.keys(filters).length ? "Подходящие места" : "Места в городе";
     $("#result-head").innerHTML = '<h1 aria-live="polite">' + heading + " <small>" + list.length + "</small></h1>" + (showFav ? iconBtn("favs", "К результатам", "X") : action(
       "sort",
       ic("ArrowUpDown", 16) + { best: "Сортировка", quiet: "По тишине", abc: "По алфавиту", near: "По близости" }[sort],
@@ -17567,7 +17616,7 @@ Suggested solution: ${env.workaround}`;
     $("#results").scrollTop = keep ? y : 0;
     cart.show(list, focusId, low);
     if (fit && list.length)
-      cart.fit(list, !q.value && !category && !goal && !Object.keys(filters).length && !showFav);
+      cart.fit(list, !q.value && !category && !goalIds.length && !Object.keys(filters).length && !showFav);
   }
   function render(fit = false, keep = false) {
     persist();
@@ -17593,7 +17642,7 @@ Suggested solution: ${env.workaround}`;
     q.value = "";
     showFav = false;
     filters = {};
-    goal = "";
+    goalIds = [];
     category = 0;
     sort = "best";
     leavePlace(false);
@@ -17700,6 +17749,10 @@ Suggested solution: ${env.workaround}`;
   }
   function close() {
     if (modal.dataset.screen === "onboarding") {
+      if (modal.dataset.first === "true") {
+        introClosed = true;
+        saveVisit();
+      }
       root.classList.remove("welcoming");
       const here = new URL(location.href);
       if (here.searchParams.has("onboarding")) {
@@ -17944,7 +17997,6 @@ Suggested solution: ${env.workaround}`;
         back();
         break;
       case "close":
-        finishIntro();
         close();
         break;
       case "size":
@@ -18028,8 +18080,10 @@ Suggested solution: ${env.workaround}`;
         showFav = false;
         collection = null;
         category = Number(k);
-        if (!category || !places.some((p) => p.city === city && !p.personal && cat(p) === category && passes(p, {}, goal)))
-          goal = "";
+        if (!category || !places.some(
+          (p) => p.city === city && !p.personal && cat(p) === category && matchScore(p, {}, goalIds) >= 0
+        ))
+          goalIds = [];
         render(true);
         setHeight("mid");
         break;
@@ -18093,22 +18147,20 @@ Suggested solution: ${env.workaround}`;
         chooseGoal(true);
         break;
       case "setgoal":
-        intent = k === intent ? "" : k;
+        intent = intent.includes(k) ? intent.filter((id) => id !== k) : [...intent, k];
         refreshGoal();
         break;
       case "confirmgoal": {
-        const empty = !goalResults().length;
-        if (city !== destination || empty) {
+        if (city !== destination) {
           filters = {};
         }
         collection = null;
         if (personal) showProfile(false);
         city = destination;
-        goal = empty ? "" : intent;
+        goalIds = [...intent];
         q.value = "";
         category = 0;
         showFav = false;
-        finishIntro();
         close();
         leavePlace(false);
         render(true);
@@ -18210,6 +18262,10 @@ Suggested solution: ${env.workaround}`;
       case "erase":
         if (!standalone || canPost) await request("me", null, "DELETE");
         Object.keys(localStorage).filter((k2) => k2.startsWith("tishe:" + owner) && !/^\d/.test(k2.slice(("tishe:" + owner).length))).forEach((k2) => localStorage.removeItem(k2));
+        try {
+          sessionStorage.removeItem(visitKey);
+        } catch {
+        }
         location.reload();
         break;
       case "share":
@@ -18358,7 +18414,8 @@ Suggested solution: ${env.workaround}`;
     clearTimeout(typing);
     updateList(false);
     typing = setTimeout(() => {
-      if (current.length) cart.fit(current, !q.value && !category && !goal && !Object.keys(filters).length);
+      if (current.length)
+        cart.fit(current, !q.value && !category && !goalIds.length && !Object.keys(filters).length);
     }, 260);
   };
   q.onkeydown = (e) => {
@@ -18415,7 +18472,7 @@ Suggested solution: ${env.workaround}`;
       "favsnew",
       waves + "<span>" + ic("Heart", 24) + "Любимые места" + ic("ChevronRight", 20) + "</span><b>" + fav.filter(find).length + "</b><small>Все сохранённые места</small>",
       "savedHero"
-    ) + '<div class="shortcuts">' + (additions ? compact("mine", "MapPin", "Мои добавления", String(additions.length)) : "") + compact("goal", goal ? goals[goal][1] : "Compass", "Цель визита", goal ? goals[goal][0] : "Выбрать") + '</div><h2>Настройки</h2><div class="settings">' + nav("city", "MapPin", "Город", city) + nav("appearance", themes[appearance][1], "Оформление", themes[appearance][0]) + nav("layers", "Layers", "Вид карты и фото", low ? "Меньше подписей" : "Подробная") + nav("privacy", "ShieldCheck", "Конфиденциальность") + nav("info", "Info", "О сервисе") + "</div></div>";
+    ) + '<div class="shortcuts">' + (additions ? compact("mine", "MapPin", "Мои добавления", String(additions.length)) : "") + compact("goal", goals[goalIds[0]]?.[1] || "Compass", "Цель визита", goalLabel(true)) + '</div><h2>Настройки</h2><div class="settings">' + nav("city", "MapPin", "Город", city) + nav("appearance", themes[appearance][1], "Оформление", themes[appearance][0]) + nav("layers", "Layers", "Вид карты и фото", low ? "Меньше подписей" : "Подробная") + nav("privacy", "ShieldCheck", "Конфиденциальность") + nav("info", "Info", "О сервисе") + "</div></div>";
   }
   var profileRequest = 0;
   function showProfile(show) {
@@ -18494,7 +18551,7 @@ Suggested solution: ${env.workaround}`;
       const me = await request("me");
       for (const a of me.replies) if (a.id.startsWith("at_")) put("response" + a.place, a.answer);
     }
-    if (!Object.prototype.hasOwnProperty.call(goals, goal)) goal = "";
+    await restoreVisit();
     if (!cityList().includes(city)) city = "Москва";
     root.dataset.size = "mid";
     render(true);
@@ -18503,9 +18560,15 @@ Suggested solution: ${env.workaround}`;
     if (params.has("onboarding")) {
       chooseGoal(true);
     } else if (start) {
-      city = start.city;
-      reset();
-      openPlace(start.id);
+      if (!introClosed) {
+        city = start.city;
+        reset();
+        openPlace(start.id);
+        if (telegram) chooseGoal(true);
+      }
+    } else if (telegram && !introClosed) {
+      chooseGoal(true);
+      if (params.has("add")) modal.addEventListener("close", () => surveyForm.open(), { once: true });
     } else if (params.has("add")) {
       surveyForm.open();
     } else if (config.downloads && params.has("downloads")) {
@@ -18515,7 +18578,7 @@ Suggested solution: ${env.workaround}`;
         '<p>Сохраните копию приложения на устройстве.</p><a class="source" href="downloads/tishe.zip" download>Исходный код и инструкция · ZIP' + ic("Archive", 20) + '</a><p class="caption">Внутри находятся сервер, клиент, каталог мест и инструкция README.md по подключению Telegram.</p><a class="source" href="downloads/tishe.html" download>Автономная версия · HTML' + ic("Map", 20) + '</a><p class="caption">Откройте скачанный файл в современном браузере. Черновики сохраняются на устройстве.</p>',
         submit("close", "К карте")
       );
-    } else if (!rememberIntro || read("lakeIntro", false) !== true) chooseGoal(true);
+    } else if (!introClosed) chooseGoal(true);
     $("#startup")?.remove();
     root.classList.remove("starting");
     if (cloud) followPlaces(syncCatalog, telegram ? tg : null);
@@ -18527,7 +18590,7 @@ Suggested solution: ${env.workaround}`;
         cart.refresh();
         cart.fit(
           focusId ? [find(focusId)] : current,
-          !focusId && !q.value && !category && !goal && !showFav && !Object.keys(filters).length
+          !focusId && !q.value && !category && !goalIds.length && !showFav && !Object.keys(filters).length
         );
       }
     });

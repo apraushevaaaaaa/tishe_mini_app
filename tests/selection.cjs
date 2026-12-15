@@ -23,14 +23,25 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   await p.goto(base, { waitUntil: 'domcontentloaded' })
   await p.locator('.introBody').waitFor()
   await p.evaluate(() => document.fonts.ready)
-  assert.equal(await p.locator('.interest').count(), 6)
+  assert.equal(await p.locator('.interest').count(), 8)
   assert.equal(await p.locator('.interest[aria-pressed=true]').count(), 0)
-  for (const [goal, n] of Object.entries({ eat: 4, walk: 2, art: 8, study: 3, rest: 6, talk: 2 })) {
+  for (const [goal, n] of Object.entries({
+    eat: 4,
+    walk: 2,
+    art: 8,
+    study: 3,
+    rest: 6,
+    together: 13,
+    inclusive: 8,
+    talk: 2,
+  })) {
     const btn = cmd('setgoal:' + goal)
+    await btn.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await btn.click()
     assert.equal(await btn.getAttribute('aria-pressed'), 'true')
     assert.equal(await p.locator('.interest[aria-pressed=true]').count(), 1)
     assert.match(await cmd('confirmgoal').textContent(), new RegExp('Показать ' + n + ' мест'))
+    if (goal !== 'talk') await btn.click()
   }
   await tap('confirmgoal')
   assert.deepEqual(await p.locator('article').evaluateAll((a) => a.map((e) => e.dataset.place)), [
@@ -54,6 +65,8 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   assert.equal(await p.locator('.card').count(), 2)
   await tap('profile')
   await tap('goal')
+  assert.equal(await cmd('setgoal:talk').getAttribute('aria-pressed'), 'true')
+  await tap('setgoal:talk')
   await tap('setgoal:art')
   await tap('confirmgoal')
   assert.equal(await p.locator('.card').count(), 8)
@@ -110,7 +123,7 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   assert.equal(await p.locator('dialog[open]').count(), 0)
   assert.deepEqual(errors, [])
   console.log(
-    'Passed 6 goals, map, saved preferences, optional photos, skip, city, deep links, ' +
+    'Passed 8 goals, map, session preferences, optional photos, skip, city, deep links, ' +
       links +
       ' guide links at 8 locations.',
   )

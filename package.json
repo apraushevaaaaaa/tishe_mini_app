@@ -5,6 +5,7 @@
     "start": "python3 server.py"
   },
   "dependencies": {
+    "@fontsource-variable/lora": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/nunito": "^5.3.1",
     "@mapbox/vector-tile": "^3.0.0",

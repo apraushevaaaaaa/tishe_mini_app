@@ -1,5 +1,8 @@
 """Тише. Local demo or a single-instance Telegram Mini App server (Python 3.11+)."""
 
+import bot
+import community
+import geocoder
 import survey
 import photos
 import contextlib, hashlib, hmac, http.server, json, mimetypes, os, re, sqlite3
@@ -36,12 +39,14 @@ limits = defaultdict(deque)
 def db():
     conn = sqlite3.connect(DB, timeout=5)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 
 def setup():
     Path(DB).parent.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(db()) as con, con:
+        con.execute(bot.SCHEMA)
         con.executescript(photos.SCHEMA)
         con.executescript("""PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS visits(owner TEXT,id TEXT,js TEXT NOT NULL, chat INTEGER, due INTEGER, status TEXT,tries INTEGER DEFAULT 0, PRIMARY KEY(owner,id));
@@ -49,6 +54,7 @@ def setup():
         CREATE TABLE IF NOT EXISTS observations(owner TEXT NOT NULL,id TEXT PRIMARY KEY,answers TEXT NOT NULL,created INTEGER NOT NULL,allow_public INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS submissions(owner TEXT,id TEXT,js TEXT,created INTEGER, status TEXT DEFAULT 'pending', PRIMARY KEY(owner,id));
         CREATE INDEX IF NOT EXISTS visit_due ON visits(status,due);""")
+        community.setup(con, CAT, published(con))
 
 
 def init_user(raw, bot, now=None):
@@ -96,8 +102,10 @@ def telegram(method, data):
         {"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(r, timeout=8) as response:
-        if not json.load(response).get("ok"):
+        result = json.load(response)
+        if not result.get("ok"):
             raise ValueError
+        return result["result"]
 
 
 def quiet_due(at, delay, zone):
@@ -190,12 +198,14 @@ def published(c):
 def api(c, owner, chat, path, method, payload, now):
     if method == "GET":
         if path == "catalog":
+            visible = community.catalog(c, CAT + published(c))
+            ids = {p["id"] for p in visible}
             return {
-                "places": CAT + published(c),
-                "photos": photos.published(c),
+                "places": visible,
+                "photos": {k: v for k, v in photos.published(c).items() if k in ids},
                 "photoUpload": photos.AVAILABLE,
                 "downloads": bool(DOWNLOADS and not PROD),
-                "reminders": bool(chat and BOT and APP_URL),
+                "reminders": False,
                 "bot": BOTNAME if chat else "",
             }
         if path == "me":
@@ -225,16 +235,26 @@ def api(c, owner, chat, path, method, payload, now):
     if method == "DELETE" and path == "me":
         for row in c.execute("SELECT id FROM photos WHERE owner=?", (owner,)):
             photos.remove_review(Path(DB).resolve().parent, row[0])
+        c.execute("DELETE FROM sensory_reports WHERE author_id=?", (owner,))
+        community.orphan_check(c, now)
         for table in ("photos", "observations", "submissions", "visits", "replies"):
             c.execute("DELETE FROM " + table + " WHERE owner=?", (owner,))
         return {"ok": True}
     check(method == "POST")
     d = payload
     ident = d.get("id", "")
-    check(isinstance(ident, str) and re.fullmatch("[a-z0-9_]{2,52}", ident))
+    check(isinstance(ident, str) and re.fullmatch("[a-z0-9_-]{2,52}", ident))
     key = owner, ident
+    if path == "report":
+        return community.submit(c, owner, d, now, published(c))
     if path == "photo":
-        return photos.submit(c, owner, d, now, IDS | {p["id"] for p in published(c)})
+        return photos.submit(
+            c,
+            owner,
+            d,
+            now,
+            {p["id"] for p in community.catalog(c, CAT + published(c))},
+        )
     if path == "suggest":
         check(re.fullmatch("[a-f0-9]{24}", ident))
         answers = survey.validate(d.get("answers"))
@@ -242,11 +262,18 @@ def api(c, owner, chat, path, method, payload, now):
         city = d.get("city", "")
         check(isinstance(city, str) and len(city) <= 120)
         check(set(d) <= {"id", "answers", "city"})
-        check(not c.execute("SELECT 1 FROM submissions WHERE id=?", (ident,)).fetchone())
-        check(not c.execute("SELECT 1 FROM observations WHERE id=?", (ident,)).fetchone())
-        check(c.execute(
-            "SELECT count(*) FROM observations WHERE owner=?", (owner,)
-        ).fetchone()[0] < 100)
+        check(
+            not c.execute("SELECT 1 FROM submissions WHERE id=?", (ident,)).fetchone()
+        )
+        check(
+            not c.execute("SELECT 1 FROM observations WHERE id=?", (ident,)).fetchone()
+        )
+        check(
+            c.execute(
+                "SELECT count(*) FROM observations WHERE owner=?", (owner,)
+            ).fetchone()[0]
+            < 100
+        )
         c.execute(
             "INSERT INTO observations(owner,id,answers,created,allow_public) VALUES(?,?,?,?,?)",
             (*key, json.dumps(answers, ensure_ascii=False), now, int(allowed)),
@@ -268,6 +295,13 @@ def api(c, owner, chat, path, method, payload, now):
         isinstance(place, str)
         and (
             place in IDS
+            or (
+                path == "answer"
+                and c.execute(
+                    "SELECT 1 FROM places WHERE id=? AND source='community' AND status='published'",
+                    (place,),
+                ).fetchone()
+            )
             or c.execute(
                 "SELECT 1 FROM submissions WHERE (owner=? OR status='approved') AND id=?",
                 (owner, place),
@@ -399,6 +433,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def dispatch(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == bot.PATH and self.command == "POST" and BOT:
+            bot.authorize(self.headers.get("X-Telegram-Bot-Api-Secret-Token", ""))
+            length = int(self.headers.get("Content-Length", "0"))
+            check(
+                0 < length <= 1024 * 1024
+                and self.headers.get_content_type() == "application/json"
+            )
+            update = json.loads(self.rfile.read(length))
+            check(type(update) is dict)
+            with contextlib.closing(db()) as c, c:
+                bot.handle(c, update, APP_URL, telegram, BOTNAME)
+            return self.reply({"ok": True})
         if path == "/api/health":
             return self.reply({"status": "ok"})
         if (
@@ -443,23 +489,40 @@ class Handler(http.server.BaseHTTPRequestHandler):
             )
         now = int(time.time() * 1000)
         with lock:
+            # Compose exposes only Caddy, which rewrites X-Forwarded-For.
             ip = self.client_address[0]
+            if PROD and os.getenv("TISHE_CADDY") == "1":
+                ip = (
+                    self.headers.get("X-Forwarded-For", ip).split(",")[-1].strip() or ip
+                )
             dq = limits[ip]
             while dq and dq[0] < now - 60000:
                 dq.popleft()
-            if len(dq) > 180:
+            if len(dq) >= 180:
                 return self.reply(
                     {"error": "Подождите минуту и попробуйте снова."}, 429
                 )
             dq.append(now)
         owner, chat = identity(self.headers)
         length = int(self.headers.get("Content-Length", "0"))
-        check(0 <= length <= {"/api/photo": 7_000_000, "/api/suggest": 131072}.get(path, 8192))
+        check(
+            0
+            <= length
+            <= {
+                "/api/report": 7_020_000,
+                "/api/photo": 7_000_000,
+                "/api/suggest": 131072,
+            }.get(path, 8192)
+        )
         data = {}
         if self.command == "POST":
             check(self.headers.get_content_type() == "application/json")
             data = json.loads(self.rfile.read(length))
             check(type(data) is dict)
+        if path == "/api/geocode" and self.command == "POST":
+            return self.reply(geocoder.search(data))
+        if path in ("/api/visits", "/api/suggest"):
+            raise LookupError
         with lock, contextlib.closing(db()) as c, c:
             result = api(c, owner, chat, path[5:], self.command, data, now)
         self.reply(result)
@@ -469,6 +532,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.dispatch()
         except PermissionError:
             self.reply({"error": "Откройте мини-приложение заново из Telegram."}, 401)
+        except community.Invalid as e:
+            self.reply({"error": str(e)}, 400)
         except (KeyError, ValueError, TypeError, OverflowError):
             self.reply({"error": "Проверьте введённые данные."}, 400)
         except LookupError:
@@ -495,8 +560,9 @@ if __name__ == "__main__":
     ):
         raise SystemExit("Set TELEGRAM_BOT_TOKEN, MINI_APP_URL and BOT_USERNAME.")
     setup()
-    if BOT and APP_URL:
-        threading.Thread(target=worker, daemon=True).start()
+    if PROD:
+        bot.app_url(APP_URL)
+    # Keep historical visits, without sending retired meeting prompts.
     port = int(os.getenv("PORT", "3000"))
     print("Tishe listening on", port, flush=True)
     Server(("0.0.0.0", port), Handler).serve_forever()

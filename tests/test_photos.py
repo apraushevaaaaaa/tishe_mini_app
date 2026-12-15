@@ -163,6 +163,10 @@ class Uploads(unittest.TestCase):
             with Image.open(io.BytesIO(photos.read(self.c, key, full))) as picture:
                 self.assertFalse(picture.getexif())
                 self.assertEqual(picture.width, width)
+        self.c.execute("UPDATE places SET status='hidden' WHERE id='pena'")
+        with self.assertRaises(LookupError):
+            photos.read(self.c, key, True)
+        self.c.execute("UPDATE places SET status='published' WHERE id='pena'")
         server.api(self.c, "author", None, "me", "DELETE", {}, 2000)
         self.assertEqual(photos.published(self.c), {})
         with self.assertRaises(LookupError):

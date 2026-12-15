@@ -13,6 +13,7 @@ const assert = require('node:assert/strict')
     locale: 'ru-RU',
     bypassCSP: true,
     reducedMotion: 'reduce',
+    colorScheme: process.env.DARK ? 'dark' : 'light',
   })
   p.setDefaultTimeout(20000)
   p.on('pageerror', (err) => console.log('error', err))
@@ -68,10 +69,13 @@ const assert = require('node:assert/strict')
   await act('home')
 
   await audit('map')
-  assert.equal(await p.locator('.photo img').first().evaluate((e) => getComputedStyle(e).filter), 'none')
-  await act('noiseview')
-  await audit('noise')
-  await act('noiseview')
+  assert.equal(
+    await p
+      .locator('.photo img')
+      .first()
+      .evaluate((e) => getComputedStyle(e).filter),
+    'none',
+  )
   await act('profile')
   await audit('profile')
   await act('close')
@@ -96,15 +100,10 @@ const assert = require('node:assert/strict')
   await act('feedback:at_pushkin')
   await audit('feedback')
   await act('close')
-  await act('plan:pushkin')
-  await audit('plan')
-  await act('close')
+  await audit('sensory')
   await act('back')
   await act('add')
   await audit('add')
-  await act('close')
-  await act('date')
-  await audit('date')
   await act('close')
   await act('city')
   await audit('city')

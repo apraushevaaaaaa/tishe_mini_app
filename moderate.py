@@ -19,11 +19,17 @@ def review(c, ident, lat, lon, area, note=None, city=None, address=None, name=No
             "SELECT allow_public, answers FROM observations WHERE id=? AND owner=?",
             (ident, row["owner"]),
         ).fetchone()
-        if not observation or not observation[0] or not server.survey.public_allowed(json.loads(observation[1])):
+        if (
+            not observation
+            or not observation[0]
+            or not server.survey.public_allowed(json.loads(observation[1]))
+        ):
             raise ValueError("Нет согласия на публикацию")
         if not all(x and x.strip() for x in (city, address, name)):
             raise ValueError("После проверки укажите --name, --city и --address")
-        r.update(pname=name.strip(), pcity=city.strip(), paddr=address.strip(), pnote="")
+        r.update(
+            pname=name.strip(), pcity=city.strip(), paddr=address.strip(), pnote=""
+        )
     noise = ["Тихо", "Умеренно", "Громко", "По зонам", "Нет данных"].index(r["pnoise"])
     date = datetime.datetime.fromtimestamp(
         row["created"] / 1000, datetime.timezone.utc
@@ -49,7 +55,16 @@ def review(c, ident, lat, lon, area, note=None, city=None, address=None, name=No
         date=date,
     )
     if r.get("survey"):
-        for key in ("sound", "flicker", "smell", "navigation", "quietDetail", "recency", "aids", "comfort"):
+        for key in (
+            "sound",
+            "flicker",
+            "smell",
+            "navigation",
+            "quietDetail",
+            "recency",
+            "aids",
+            "comfort",
+        ):
             item[key] = r.get(key, "")
     c.execute(
         "UPDATE submissions SET status='approved',js=? WHERE id=? AND status='pending'",
@@ -62,9 +77,16 @@ if __name__ == "__main__":
     args = parser.add_subparsers(dest="cmd", required=True)
     args.add_parser("list")
     args.add_parser("photos")
+    args.add_parser("reports")
+    for cmd in ("report-approve", "report-hide", "place-hide"):
+        args.add_parser(cmd).add_argument("id")
+    args.add_parser("weekly")
     for cmd in ("photo-review", "photo-approve", "photo-reject"):
         args.add_parser(cmd).add_argument("id")
-    args.add_parser("research", help="Ответы для внутреннего исследования, без идентификаторов пользователей")
+    args.add_parser(
+        "research",
+        help="Ответы для внутреннего исследования, без идентификаторов пользователей",
+    )
     accept = args.add_parser("approve")
     for key in ("id", "lat", "lon", "area"):
         accept.add_argument(key, type=float if key in ["lat", "lon"] else str)
@@ -76,8 +98,22 @@ if __name__ == "__main__":
     a = parser.parse_args()
     server.setup()
     with contextlib.closing(server.db()) as c, c:
+        if a.cmd in ("reports", "report-approve", "report-hide", "place-hide"):
+            server.community.moderate(c, a.cmd, getattr(a, "id", None))
+        if a.cmd == "weekly":
+            print(
+                c.execute(
+                    "SELECT count(DISTINCT owner) FROM replies WHERE answer=1 AND time>=?",
+                    (int(server.time.time() * 1000) - 604800000,),
+                ).fetchone()[0]
+            )
         if a.cmd.startswith("photo"):
-            server.photos.moderate(c, a.cmd, getattr(a, "id", None), server.Path(server.DB).resolve().parent)
+            server.photos.moderate(
+                c,
+                a.cmd,
+                getattr(a, "id", None),
+                server.Path(server.DB).resolve().parent,
+            )
         if a.cmd == "list":
             for r in c.execute(
                 "SELECT js FROM submissions WHERE status='pending' ORDER BY created"

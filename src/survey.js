@@ -1,340 +1,471 @@
-import form from '../survey.json'
-import { esc, ic } from './ui.js'
+import { ic, esc } from './ui.js'
+import { setupMap } from './map.js'
+import { readPhoto, uploadForm } from './photos.js'
+import fields from '../feedback.json'
 
-const { steps, questions } = form
-const selected = (value, x) => (Array.isArray(value) ? value.includes(x) : value === x)
-const hasOther = (q, value) => q.other && selected(value, 'Другое')
-const missing = (x) => !x || !x.length
-const link = () =>
-  '<a class="formLink" target="_blank" rel="noopener noreferrer" href="' +
-  form.url +
-  '">Открыть Google Форму ' +
-  ic('ExternalLink', 17) +
-  '</a>'
+const titles = [
+  'Какое место добавляем?',
+  'Насколько здесь шумно?',
+  'Какое здесь освещение?',
+  'Много ли здесь людей?',
+  'Что ещё важно знать?',
+]
+const keys = ['location', 'noise', 'light', 'crowd', 'features']
+const norm = (s) =>
+  s
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^а-яa-z0-9]/g, '')
+const exclusive = ['Не знаю', 'Ничего особенного']
+const point = (p) =>
+  p &&
+  p.length === 2 &&
+  Number.isFinite(p[0]) &&
+  Number.isFinite(p[1]) &&
+  Math.abs(p[0]) <= 85 &&
+  Math.abs(p[1]) <= 180
+const round = (n) => Number(n.toFixed(6))
 
-function field(key, values) {
-  const q = questions[key],
-    value = values[key],
-    text = !q.options,
-    scale = q.type === 'scale'
-  const other = hasOther(q, value)
-  const hint = [q.help, q.type === 'checkbox' ? 'Можно выбрать несколько вариантов.' : '']
-    .filter(Boolean)
-    .map((x) => '<p class="formHelp">' + esc(x) + '</p>')
-    .join('')
-  const desc = 'description-' + key,
-    title = 'title-' + key
-  const label =
-    '<span id="' +
-    title +
-    '">' +
-    esc(q.title) +
-    '</span>' +
-    (q.required ? '' : ' <span class="optional">Необязательно</span>')
-  let control
-  if (text) {
-    const attrs =
-      ' id="' +
-      key +
-      '" name="' +
-      key +
-      '" maxlength="' +
-      q.limit +
-      '" aria-labelledby="' +
-      title +
-      '" aria-describedby="' +
-      desc +
-      '" ' +
-      (q.required ? 'required' : '')
-    control =
-      q.type === 'textarea'
-        ? '<textarea rows="3"' + attrs + '>' + esc(value) + '</textarea>'
-        : '<input type="text"' + attrs + ' value="' + esc(value) + '">'
-  } else {
-    control =
-      '<div class="' +
-      (scale ? 'rating' : 'answersList') +
-      '">' +
-      q.options
-        .map((x, idx) => {
-          const type = q.type === 'checkbox' ? 'checkbox' : 'radio'
-          return (
-            '<label class="surveyChoice"><input name="' +
-            key +
-            '" type="' +
-            type +
-            '" value="' +
-            esc(x) +
+export function surveyUI({
+  dialog,
+  modal,
+  action,
+  submit,
+  read,
+  put,
+  offline,
+  request,
+  uid,
+  city,
+  places,
+  photos,
+  publish,
+}) {
+  let d, step, viewer, target, attachment, activeKey
+  const $ = (s) => modal.querySelector(s)
+  const save = () => put(activeKey, { step, d })
+  const button = (key, title, css = 'rowlink') => action('survey:' + key, title, css)
+  function release() {
+    viewer?.destroy()
+    viewer = null
+  }
+  function open(p = null) {
+    release()
+    target = p
+    activeKey = 'contribution2:' + (p?.id || 'new')
+    const saved = read(activeKey, null)
+    d = saved?.d || {
+      id: uid(),
+      city: p?.city || city(),
+      name: '',
+      addr: '',
+      kind: '',
+      confirmed: false,
+      light: [],
+      features: [],
+      comment: '',
+    }
+    step = saved?.step || 0
+    attachment = null
+    if (p && !saved) choose(p)
+    else draw()
+  }
+  function choose(p) {
+    Object.assign(d, {
+      name: p.name,
+      addr: p.addr,
+      kind: p.kind,
+      city: p.city,
+      point: p.point,
+      target: p.id,
+      confirmed: false,
+    })
+    step = 0
+    save()
+    draw()
+  }
+  function clear() {
+    release()
+    dialog(
+      'discard',
+      'Очистить черновик?',
+      '<p>Введённые ответы будут удалены с этого устройства.</p>',
+      button('resume', 'Отмена', 'soft') + submit('cleardraft', 'Очистить'),
+    )
+  }
+  function reset() {
+    put(activeKey, null)
+    open(target)
+  }
+  function matches() {
+    if (!$('#matches')) return
+    const text = norm(d.name)
+    const list =
+      text.length > 1
+        ? places()
+            .filter((p) => p.city === d.city && norm(p.name).includes(text))
+            .slice(0, 4)
+        : []
+    $('#matches').innerHTML = list.length
+      ? '<p>Уже есть на карте. Дополнить сведения?</p>' +
+        list
+          .map((p) => button('choose:' + p.id, esc(p.name) + ' · ' + esc(p.addr) + ic('ChevronRight', 18)))
+          .join('')
+      : ''
+  }
+  function location() {
+    const existing = places().find((p) => p.id === d.target)
+    return (
+      (existing
+        ? '<strong>' +
+          esc(existing.name) +
+          '</strong><p>' +
+          esc(existing.addr) +
+          ' · ' +
+          esc(existing.kind) +
+          '</p><p>Оценка дополнит карточку места.</p>' +
+          (!target ? button('change', 'Выбрать другое место') : '')
+        : '<p>Город · ' +
+          esc(d.city) +
+          '</p><label class="field">Название<input id="name" maxlength="100" required autocomplete="off" value="' +
+          esc(d.name) +
+          '"></label><div id="matches" aria-live="polite"></div>' +
+          '<label class="field">Адрес<input id="addr" maxlength="180" autocomplete="off" required value="' +
+          esc(d.addr) +
+          '"></label>' +
+          '<label class="field">Категория<select id="kind" required><option value="">Выберите категорию</option>' +
+          fields.kinds.map((k) => '<option ' + (d.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') +
+          '</select></label>' +
+          (offline
+            ? ''
+            : button('lookup', ic('Search', 18) + 'Найти адрес на карте', 'rowlink') +
+              '<div role="status" id="lookup"></div>')) +
+      '<p class="mapHelp">' +
+      (existing?.point ? 'Проверьте точку на карте.' : 'Переместите карту или коснитесь нужного места.') +
+      '</p>' +
+      '<div class="pickerBox"><div id="picker" role="region" aria-label="Расположение места"></div><span class="cross">' +
+      ic('MapPin', 32) +
+      '</span><div class="mapZoom">' +
+      button('in', ic('Plus') + '<span>Приблизить</span>', 'soft') +
+      button('out', ic('Minus') + '<span>Отдалить</span>', 'soft') +
+      '</div><p class="unmapped" hidden>Карта не загрузилась. Проверьте координаты.</p></div>' +
+      '<div class="pickerCredits"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap · ODbL</a></div>' +
+      '<details class="coords"><summary>Координаты</summary>' +
+      ['Широта', 'Долгота']
+        .map(
+          (label, i) =>
+            '<label class="field">' +
+            label +
+            '<input type="number" step="any" id="coord' +
+            i +
             '" ' +
-            (q.required ? 'required ' : '') +
-            (selected(value, x) ? 'checked' : '') +
+            (existing?.point ? 'readonly' : '') +
+            '></label>',
+        )
+        .join('') +
+      '</details>' +
+      '<label class="confirmPoint"><input type="checkbox" id="confirmPoint" ' +
+      (d.confirmed ? 'checked' : '') +
+      '>Подтверждаю расположение</label>'
+    )
+  }
+  function initMap() {
+    const fixed = !!places().find((p) => p.id === d.target)?.point
+    const cityPoints = places().filter((v) => v.city === d.city && point(v.point))
+    const center =
+      d.city === 'Москва' || !cityPoints.length
+        ? [55.756, 37.619]
+        : [0, 1].map((i) => cityPoints.reduce((sum, v) => sum + v.point[i], 0) / cityPoints.length)
+    const start = point(d.point) ? d.point : center
+    const m = (viewer = setupMap(
+      () => {},
+      () => {},
+      $('#picker'),
+    ))
+    const map = m.map
+    map.setView(start, d.point ? 16 : 12, { animate: false })
+    m.show([], null, true)
+    const sync = (explicit = false) => {
+      if (!explicit && !d.point && map.getCenter().distanceTo(start) < 1) return
+      const pos = map.getCenter(),
+        coords = [round(pos.lat), round(pos.lng)]
+      if (!fixed && (!d.point || coords.some((v, i) => Math.abs(v - d.point[i]) > 0.00001))) {
+        d.point = coords
+        d.confirmed = false
+        $('#confirmPoint').checked = false
+        save()
+      }
+      d.point.forEach((v, i) => ($('#coord' + i).value = v))
+    }
+    if (fixed) {
+      for (const ctrl of ['dragging', 'keyboard', 'boxZoom', 'doubleClickZoom', 'touchZoom', 'scrollWheelZoom'])
+        map[ctrl]?.disable()
+    } else {
+      map.on('click', (e) => {
+        map.setView(e.latlng, map.getZoom(), { animate: false })
+        sync(true)
+      })
+      map.on('moveend', () => sync())
+      for (const i of [0, 1])
+        $('#coord' + i).onchange = () => {
+          const pt = [0, 1].map((j) => $('#coord' + j).valueAsNumber)
+          if (!point(pt)) return error('Проверьте координаты.')
+          map.setView(pt, 16, { animate: false })
+          sync(true)
+        }
+    }
+    if (point(d.point)) sync()
+    matches()
+  }
+  function error(text) {
+    const el = $('.formerror')
+    el.textContent = text
+    el.scrollIntoView({ block: 'nearest' })
+    return false
+  }
+  async function act(op, id) {
+    if (op === 'resume') return draw()
+    if (op === 'choose') return choose(places().find((p) => p.id === id))
+    if (op === 'change') {
+      Object.assign(d, { target: '', confirmed: false, point: null, addr: '', kind: '', name: '' })
+      save()
+      return draw()
+    }
+    if (op === 'in' || op === 'out')
+      return viewer.map.setZoom(viewer.map.getZoom() + (op === 'in' ? 1 : -1), { animate: false })
+    if (op === 'lookup') {
+      const el = $('#lookup')
+      if (!d.addr.trim()) return error('Укажите адрес.')
+      const addr = d.addr
+      el.textContent = 'Ищем адрес…'
+      try {
+        const result = await request('geocode', { city: d.city, addr })
+        if (!el.isConnected || addr !== d.addr) return
+        if (!point(result.point)) throw Error()
+        viewer.map.setView(result.point, 16, { animate: false })
+        el.textContent = 'Проверьте точку перед подтверждением.'
+      } catch {
+        el.textContent = 'Не удалось найти адрес. Укажите точку вручную.'
+      }
+    }
+  }
+  function question() {
+    const field = keys[step]
+    const multi = Array.isArray(d[field])
+    return (
+      (multi ? '<p>Можно выбрать несколько вариантов.</p>' : '') +
+      '<fieldset class="responseList" aria-labelledby="stepTitle">' +
+      fields[field]
+        .map((v, i) => {
+          const checked = multi ? d[field].includes(v) : d[field] === v
+          return (
+            '<label><input type="' +
+            (multi ? 'checkbox' : 'radio') +
+            '" name="' +
+            field +
+            '" value="' +
+            i +
+            '" ' +
+            (checked ? 'checked' : '') +
             '><span>' +
-            esc(x) +
+            v +
             '</span></label>'
           )
         })
         .join('') +
-      '</div>'
-    if (scale) control += '<div class="ends"><span>' + q.ends[0] + '</span><span>' + q.ends[1] + '</span></div>'
-    if (q.other)
-      control +=
-        '<label class="writeIn" ' +
-        (other ? '' : 'hidden') +
-        '>Свой вариант<input type="text" name="' +
-        key +
-        'Other" value="' +
-        esc(values[key + 'Other']) +
-        '" maxlength="500" ' +
-        (other ? 'required' : 'disabled') +
-        '></label>'
-    if (!q.required && q.type !== 'checkbox')
-      control +=
-        '<button type="button" class="clearOne" data-reset="' +
-        key +
-        '" ' +
-        (!value ? 'hidden' : '') +
-        '>Снять выбор</button>'
-  }
-  return (
-    '<fieldset class="surveyField" data-key="' +
-    key +
-    '" aria-describedby="' +
-    desc +
-    '"><legend>' +
-    label +
-    '</legend><div id="' +
-    desc +
-    '">' +
-    hint +
-    '<div role="alert" class="issue"></div></div>' +
-    control +
-    '</fieldset>'
-  )
-}
-
-export function surveyUI({ dialog, modal, action, submit, read, put, offline, send }) {
-  let page = 0,
-    values = {}
-  const saveDraft = () => put('draftForm', { page, values })
-  const collect = () => {
-    const f = modal.querySelector('#newform')
-    if (!f) return
-    for (const key of steps[page].keys) {
-      const q = questions[key],
-        group = f.querySelector('[data-key="' + key + '"]')
-      const marked = Array.from(group.querySelectorAll('input:checked'), (el) => el.value)
-      values[key] = !q.options
-        ? group.querySelector('#' + key).value
-        : q.type === 'checkbox'
-          ? marked
-          : marked[0] || ''
-      if (q.other) values[key + 'Other'] = group.querySelector('.writeIn input').value
-    }
-    saveDraft()
+      '</fieldset>' +
+      (step === 4
+        ? '<label class="field">Комментарий · необязательно<textarea id="comment" rows="3" maxlength="500">' +
+          esc(d.comment) +
+          '</textarea></label>' +
+          (photos()
+            ? '<details id="attachment" ' +
+              (attachment ? 'open' : '') +
+              '><summary>Добавить фото · необязательно</summary>' +
+              uploadForm(d).split('<p class="formerror"')[0] +
+              '</details>'
+            : '') +
+          '<p class="context">Оценка и комментарий будут видны другим людям. Не указывайте личные данные.</p>'
+        : '')
+    )
   }
   function draw() {
-    const step = steps[page],
-      last = page === steps.length - 1
-    const lead = offline
-      ? 'Ответы в этом файле сохранятся только на устройстве. Для участия в исследовании откройте Google Форму.'
-      : 'Можно ответить здесь или в Google Форме. Достаточно одного способа.'
-    const intro =
-      page === 0
-        ? '<p class="surveyLead">17 вопросов · 3–5 минут. Черновик сохраняется на устройстве.</p><p class="surveyLead">' +
-          lead +
-          '</p>'
-        : ''
-    const closing = last
-      ? '<p class="formHelp">' +
-        esc(form.closing) +
-        '</p><p class="formHelp">' +
-        (offline
-          ? 'Ответы останутся только на устройстве.'
-          : 'Ответы получит команда «тише». Данные в Google Форму не передаются.') +
-        '</p>'
-      : ''
-    const header =
-      '<div class="surveyProgress"><div><span>Шаг ' +
-      (page + 1) +
-      ' из ' +
-      steps.length +
-      '</span><strong>' +
-      esc(step.title) +
-      '</strong></div><div class="progressLine" aria-hidden="true">' +
-      steps.map((s, i) => '<i' + (i <= page ? ' class="done"' : '') + '></i>').join('') +
-      '</div></div>'
+    release()
+    const progress =
+      '<div class="progress" tabindex="-1"><span>Шаг ' +
+      (step + 1) +
+      ' из 5</span><progress max="5" value="' +
+      (step + 1) +
+      '" aria-label="Прогресс"></progress><h3 id="stepTitle">' +
+      titles[step] +
+      '</h3></div>'
     dialog(
       'add',
-      'Добавить место',
-      header +
-        intro +
-        (page === 0 ? link() : '') +
-        '<form novalidate id="newform">' +
-        step.keys.map((key) => field(key, values)).join('') +
-        closing +
-        '<p class="formerror" role="alert"></p></form>' +
-        (page !== 0 ? link() : '') +
-        action('dropdraft', 'Очистить черновик', 'clearDraft'),
-      (page > 0 ? action('prevpage', ic('ArrowLeft', 19) + 'Назад', 'soft previous') : '') +
-        (last
-          ? submit('sendplace', offline ? 'Сохранить' : 'Отправить')
-          : submit('nextpage', 'Далее' + ic('ArrowRight', 19))),
+      d.target ? 'Дополнить сведения' : 'Добавить место',
+      progress +
+        (offline && step === 0
+          ? '<p class="offlineNote">На этом устройстве можно сохранить черновик. Для публикации нужен сервер «тише».</p>'
+          : '') +
+        (step === 0 ? location() : question()) +
+        '<p role="alert" class="formerror"></p>' +
+        (offline && step === 4
+          ? '<p class="offlineNote">Это автономная версия. Здесь можно заполнить черновик. Для публикации откройте серверную версию «тише».</p>'
+          : '') +
+        action('dropdraft', 'Очистить черновик', 'textbutton'),
+      (step ? action('prevpage', 'Назад', 'soft previous') : '') +
+        (step === 4
+          ? offline
+            ? submit('survey:draft', 'Сохранить черновик')
+            : submit('sendplace', 'Опубликовать')
+          : submit('nextpage', 'Далее' + ic('ArrowRight', 18))),
     )
-    const f = modal.querySelector('#newform')
-    const progress = modal.querySelector('.surveyProgress')
-    progress.tabIndex = -1
-    progress.focus({ preventScroll: true })
-    f.oninput = f.onchange = (e) => {
-      const g = e.target.closest('fieldset')
-      if (!g) return
-      const k = g.dataset.key
-      g.querySelector('.issue').textContent = ''
-      g.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'))
-      const other = g.querySelector('.writeIn')
-      if (other) {
-        const enabled = !!g.querySelector('input[value="Другое"]:checked')
-        other.hidden = !enabled
-        other.querySelector('input').disabled = !enabled
-        other.querySelector('input').required = enabled
-      }
-      const clear = g.querySelector('.clearOne')
-      if (clear) clear.hidden = !g.querySelector(':checked')
-      collect()
+    $('.progress').focus({ preventScroll: true })
+    if (!step) initMap()
+    if (attachment && $('#photoFile')) {
+      const t = new DataTransfer()
+      t.items.add(attachment.file)
+      $('#photoFile').files = t.files
+      $('#fileName').textContent = attachment.file.name
+      $('#photoAuthor').value = attachment.author
+      $('#photoRole').value = attachment.role
+      $('#photoRights').checked = attachment.rights
     }
-    f.onclick = (e) => {
-      const name = e.target.dataset.reset
-      if (name) {
-        const g = e.target.closest('fieldset')
-        const first = g.querySelector('input')
-        for (const x of g.querySelectorAll('input')) x.checked = false
-        first.dispatchEvent(new Event('input', { bubbles: true }))
-        first.focus({ preventScroll: true })
+    modal.oninput = (e) => {
+      const node = e.target
+      if (['name', 'kind', 'addr', 'comment'].includes(node.id)) {
+        d[node.id] = node.value
+        if (node.id === 'name') matches()
+        if (node.id === 'addr') {
+          d.confirmed = false
+          $('#confirmPoint').checked = false
+          if ($('#lookup')) $('#lookup').textContent = ''
+        }
       }
-    }
-    f.onsubmit = (e) => {
-      e.preventDefault()
-      if (!last) modal.querySelector('[data-do="nextpage"]').click()
+      if (node.id === 'confirmPoint') d.confirmed = node.checked
+      if (node.id === 'photoFile') $('#fileName').textContent = node.files[0]?.name || ''
+      if (node.closest('.responseList')) {
+        const field = keys[step],
+          value = fields[field][Number(node.value)]
+        if (node.type === 'radio') d[field] = value
+        else {
+          const inputs = [...$('.responseList').querySelectorAll('input')]
+          if (node.checked)
+            for (const other of inputs) {
+              const text = fields[field][Number(other.value)]
+              if (
+                other !== node &&
+                (exclusive.includes(value) ||
+                  exclusive.includes(text) ||
+                  (['Просторно', 'Тесно'].includes(value) && ['Просторно', 'Тесно'].includes(text)))
+              )
+                other.checked = false
+            }
+          d[field] = inputs.filter((x) => x.checked).map((x) => fields[field][Number(x.value)])
+        }
+      }
+      $('.formerror').textContent = ''
+      save()
     }
   }
-  const check = () => {
-    collect()
-    for (const key of steps[page].keys) {
-      const q = questions[key],
-        value = values[key]
-      const other = hasOther(q, value) && !values[key + 'Other']?.trim()
-      if (other || (q.required && missing(typeof value === 'string' ? value.trim() : value))) {
-        const g = modal.querySelector('[data-key="' + key + '"]')
-        const target = g.querySelector(other ? '.writeIn input' : 'input,textarea')
-        g.querySelector('.issue').textContent = other
-          ? 'Заполните свой вариант.'
-          : q.options
-            ? 'Выберите вариант ответа.'
-            : 'Заполните это поле.'
-        target.setAttribute('aria-invalid', 'true')
-        target.setAttribute('aria-describedby', 'description-' + key)
-        target.focus({ preventScroll: true })
-        g.scrollIntoView({ block: 'start' })
-        return false
+  function validate() {
+    if (!step) {
+      if (!d.name.trim() || !d.addr.trim() || !d.kind) return error('Укажите название, адрес и категорию.')
+      if (!point(d.point)) return error('Укажите место на карте или введите координаты.')
+      if (!d.confirmed) return error('Проверьте точку и подтвердите расположение.')
+      if (!d.target) {
+        const same = places().find(
+          (p) => p.city === d.city && norm(p.name) === norm(d.name) && norm(p.addr) === norm(d.addr),
+        )
+        if (same) {
+          choose(same)
+          return error('Это место уже есть на карте. Подтвердите его расположение, чтобы дополнить карточку.')
+        }
       }
-    }
+    } else if (!d[keys[step]]?.length) return error('Выберите ответ. Если не уверены, отметьте «Не знаю».')
     return true
   }
-  return {
-    open() {
-      const cached = read('draftForm', {})
-      page = steps[cached.page] ? cached.page : 0
-      values = cached.values || {}
-      const old = read('draft', {})
-      if (!Object.keys(values).length && old?.pname) {
-        values = {
-          place: old.pname,
-          location: [old.pcity, old.paddr].filter(Boolean).join(', '),
-          note: old.pnote || '',
-        }
-      }
+  function next() {
+    if (validate() && step < 4) {
+      step++
+      save()
       draw()
-    },
-    next() {
-      if (page < steps.length - 1 && check()) {
-        page++
-        saveDraft()
-        draw()
+    }
+  }
+  function prev() {
+    if (step === 4 && $('#photoFile'))
+      attachment = $('#photoFile').files[0]
+        ? {
+            file: $('#photoFile').files[0],
+            author: $('#photoAuthor').value,
+            role: $('#photoRole').value,
+            rights: $('#photoRights').checked,
+          }
+        : null
+    if (step) {
+      step--
+      save()
+      draw()
+    }
+  }
+  async function finish() {
+    if (step !== 4 || !validate() || offline) return
+    save()
+    const payload = { ...d }
+    if ($('#photoFile')?.files.length) payload.photo = await readPhoto()
+    try {
+      const result = await request('report', payload)
+      if (result.status === 'pending') {
+        put(activeKey, null)
+        return dialog(
+          'review',
+          'Запись на проверке',
+          '<p>Мы проверим данные. Пока их нет на общей карте.</p>',
+          submit('close', 'Вернуться на карту'),
+        )
       }
-    },
-    prev() {
-      if (page > 0) {
-        collect()
-        page--
-        saveDraft()
-        draw()
+      if (result.status !== 'published' || !result.place) throw Error()
+      await publish(result)
+      put(activeKey, null)
+      dialog(
+        'published',
+        'Спасибо!',
+        '<p>Ты помогаешь делать город понятнее для других.</p><p>' +
+          (result.created ? 'Место добавлено на общую карту.' : 'Оценка добавлена в карточку места.') +
+          '</p>' +
+          (payload.photo ? '<p>Фото на проверке.</p>' : '') +
+          action('close', 'Вернуться на карту', 'rowlink'),
+        submit('seeplace:' + result.place, 'Посмотреть место'),
+      )
+    } catch (e) {
+      error(
+        e instanceof TypeError
+          ? 'Проверьте соединение и повторите отправку. Черновик сохранён.'
+          : e.message || 'Нет подтверждения от сервера. Попробуйте ещё раз.',
+      )
+    }
+  }
+  return {
+    open,
+    release,
+    next,
+    prev,
+    finish,
+    reset,
+    clear,
+    act: async (op, id) => {
+      if (op === 'draft') {
+        save()
+        return dialog(
+          'draft',
+          'Черновик сохранён',
+          '<p>Он доступен на этом устройстве. Публикации не было.</p>',
+          submit('close', 'Вернуться на карту'),
+        )
       }
+      return act(op, id)
     },
     get canBack() {
-      return page > 0
+      return step > 0
     },
-    clear() {
-      dialog(
-        'dropdraft',
-        'Очистить черновик?',
-        '<p>Все ответы в этой анкете будут удалены с устройства.</p>',
-        action('add', 'Отмена', 'soft') + submit('cleardraft', 'Очистить'),
-      )
-    },
-    reset() {
-      page = 0
-      values = {}
-      put('draft', {})
-      put('draftForm', {})
-      draw()
-    },
-    async finish() {
-      if (page !== steps.length - 1 || !check()) return
-      const answers = {}
-      for (const [key, q] of Object.entries(questions)) {
-        let v = values[key]
-        if (q.required && missing(v)) {
-          page = steps.findIndex((s) => s.keys.includes(key))
-          draw()
-          check()
-          return
-        }
-        answers[key] = typeof v === 'string' ? v.trim() : v || []
-        if (hasOther(q, v)) answers[key + 'Other'] = values[key + 'Other'].trim()
-      }
-      await send(answers, answers.permission === questions.permission.options[0])
-      values = {}
-      page = 0
-      put('draft', {})
-      put('draftForm', {})
-    },
-  }
-}
-
-export function localSummary(a, city) {
-  const label = (key, x = a[key]) => questions[key].labels[questions[key].options.indexOf(x)] || ''
-  return {
-    pname: a.place,
-    pcity: city,
-    paddr: a.location,
-    pkind: a.kindOther || label('kind'),
-    pperiod: label('period'),
-    pnoise: label('noise'),
-    plight: a.lightOther || label('light'),
-    pcrowd: a.crowdOther || label('crowd'),
-    pquiet: questions.quiet.options.slice(0, 2).includes(a.quiet) ? 'Да' : 'Нет',
-    pmusic: a.sounds.includes('Музыка')
-      ? 'Отмечена'
-      : a.sounds.length && !a.sounds.includes('Не помню')
-        ? 'Не отмечена'
-        : 'Нет данных',
-    pnote: a.note,
-    sound: a.sounds.map((x) => (x === 'Другое' ? a.soundsOther : label('sounds', x))).join(', '),
-    flicker: label('flicker'),
-    smell: a.smellOther || label('smell'),
-    navigation: label('navigation'),
-    quietDetail: label('quiet'),
-    recency: a.recency,
-    comfort: a.comfort,
-    aids: a.aids.map((x) => (x === 'Другое' ? a.aidsOther : x)).join(', '),
   }
 }

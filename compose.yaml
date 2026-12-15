@@ -5,8 +5,10 @@ services:
     environment:
       APP_MODE: telegram
       PORT: "3000"
+      TISHE_CADDY: "1"
       TISHE_DB: /data/tishe.db
       MINI_APP_URL: ${MINI_APP_URL:?Set your HTTPS URL in .env}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
       BOT_USERNAME: ${BOT_USERNAME:?Set your bot username in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set your bot token in .env}
     volumes:

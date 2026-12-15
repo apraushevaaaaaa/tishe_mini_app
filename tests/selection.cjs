@@ -44,13 +44,11 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
       id + ' must be tappable',
     )
   }
-  await tap('noiseview')
-  assert.equal(await p.locator('#legend .legend').count(), 1)
+  assert.equal(await p.locator('#legend, [data-do=noiseview]').count(), 0)
   await p.reload({ waitUntil: 'domcontentloaded' })
   await cmd('goal').waitFor()
   assert.equal(await p.locator('.introBody').count(), 0)
   assert.equal(await p.locator('.card').count(), 2)
-  await tap('noiseview')
   await tap('profile')
   await tap('goal')
   await tap('setgoal:art')

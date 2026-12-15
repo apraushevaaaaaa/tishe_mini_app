@@ -1,6 +1,6 @@
 import { decode } from './decode.js'
 import index from './mapindex.json'
-import { ic, esc, symbol, noiseNames, noiseMark } from './ui.js'
+import { ic, esc, symbol, noiseNames } from './ui.js'
 const known = new Set(Object.keys(index)),
   cache = new Map()
 const DELTA = 256 * 2 ** 14,
@@ -187,8 +187,9 @@ const norm = (v) =>
     .replace('проспект', 'просп.')
     .replace('бульвар', 'бул.')
     .replace('площадь', 'пл.')
-export function setupMap(onOpen, onMove) {
-  const map = L.map('map', {
+export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
+  const picker = el.id !== 'map'
+  const map = L.map(el, {
     center: [55.756, 37.619],
     zoom: 13,
     zoomSnap: 0.05,
@@ -219,12 +220,11 @@ export function setupMap(onOpen, onMove) {
     job = 0,
     labels = [],
     minimal = false,
-    signal = false,
     active = '',
     timer,
     fitMode = false
   const coords = (p) => map.latLngToContainerPoint(p)
-  const el = document.querySelector('#map')
+  let disposed = false
   const height = () => el.clientHeight
   const width = () => el.clientWidth
   function paintLabels(w, h, pad, tiles) {
@@ -433,7 +433,10 @@ export function setupMap(onOpen, onMove) {
     clearTimeout(partial)
     if (id === job) {
       if (!scheduled) draw()
-      document.querySelector('#mapOffline').hidden = jobs.some((j) => j.t)
+      if (picker) {
+        const error = el.parentElement?.querySelector('.unmapped')
+        if (error) error.hidden = jobs.some((j) => j.t)
+      } else document.querySelector('#mapOffline').hidden = jobs.some((j) => j.t)
     }
   }
   function updatePins() {
@@ -480,7 +483,9 @@ export function setupMap(onOpen, onMove) {
       const tip = showName && !dir ? '<span class="pinname">' + esc(shortName) + '</span>' : ''
       labels.push([x, y - 22, 25, 26])
       if (tip) labels.push([x, y + 11, caption.length * 3.7, 10])
-      let title = many ? group.map((v) => v.name).join(', ') + '. Увеличить' : p.name + ' · ' + noiseNames[p.noise]
+      let title = many
+        ? group.map((v) => v.name).join(', ') + '. Увеличить'
+        : p.name + ' · ' + (p.noiseLabel || noiseNames[p.noise])
       if (many) title = group.length + (tip ? shortName + '. ' : ' места. ') + title
       else if (tip && shortName !== p.name) title = shortName + '. ' + title
       const html =
@@ -495,7 +500,7 @@ export function setupMap(onOpen, onMove) {
         (focus || active === p.id ? ' picked' : '') +
         '">' +
         '<span class="drop">' +
-        (signal && !many ? noiseMark(p.noise, small ? 22 : 24) : ic(symbol(p), small ? 19 : 21)) +
+        ic(symbol(p), small ? 19 : 21) +
         '</span>' +
         (many ? '<span class="amount">' + group.length + '</span>' : '') +
         tip +
@@ -517,6 +522,7 @@ export function setupMap(onOpen, onMove) {
       }).addTo(pins)
   }
   function update() {
+    if (disposed) return
     updatePins()
     clearTimeout(timer)
     timer = setTimeout(redraw, 10)
@@ -526,10 +532,11 @@ export function setupMap(onOpen, onMove) {
     onMove()
   })
   map.on('click', () => onMove(true))
-  new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
     map.invalidateSize({ pan: false })
     update()
-  }).observe(el)
+  })
+  observer.observe(el)
   document.fonts.ready.then(update)
   function fit(list, home = false, zoom = 15) {
     map.invalidateSize({ pan: false, animate: false })
@@ -561,11 +568,14 @@ export function setupMap(onOpen, onMove) {
   }
   return {
     map,
-    fit,
-    mode(noise) {
-      signal = noise
-      update()
+    destroy() {
+      disposed = true
+      job++
+      clearTimeout(timer)
+      observer.disconnect()
+      map.remove()
     },
+    fit,
     show(a, id, low) {
       ready = true
       places = a

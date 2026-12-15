@@ -196,9 +196,9 @@ export const catnames = ['Все места', 'Кафе', 'Музеи', 'Биб�
 export const caticons = ['LayoutGrid', 'Coffee', 'Landmark', 'BookOpen', 'ShoppingBag', 'MapPin']
 export function cat(p) {
   if (/Кофейня|Котокафе|Кафе|Пекарня|Пиццерия|Ресторан|Кондитерская/.test(p.kind)) return 1
-  if (p.source || /Музей|Выставка/.test(p.kind)) return 2
+  if (p.source || /Музей|Выставка|Галерея|Культурный центр|Дом культуры/.test(p.kind)) return 2
   if (/Библиотека|Книжный/.test(p.kind)) return 3
-  if (/Магазин|Торговый/.test(p.kind)) return 4
+  if (/Магазин|Торговый|Супермаркет/.test(p.kind)) return 4
   return 5
 }
 export function symbol(p) {
@@ -214,7 +214,7 @@ export function symbol(p) {
       ges2: 'Building2',
       garage: 'GalleryHorizontal',
       zotov: 'Building2',
-    }[p.id] || caticons[cat(p)]
+    }[p.id] || (/Парк|Сквер/.test(p.kind) ? 'Trees' : caticons[cat(p)])
   )
 }
 export const noiseNames = ['Тихо', 'Умеренно', 'Громко', 'По зонам', 'Нет данных']
@@ -234,25 +234,5 @@ export function wave(size = 20) {
     '" height="' +
     size +
     '" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.1"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></svg>'
-  )
-}
-
-// A single, non-colour-coded signal is shown in noise mode.
-export function noiseMark(n, size = 20) {
-  const shape = [
-    '<path d="M12 19v-6"/>',
-    '<path d="M9 19v-6m6 6V8"/>',
-    '<path d="M6 19v-6m6 6V8m6 11V4"/>',
-    '<circle cx="12" cy="12" r="8" stroke-width="2"/><path stroke="none" fill="currentColor" d="M12 4a8 8 0 0 0 0 16Z"/>',
-    '<path stroke-width="2.3" d="M7.8 8a4.25 4.25 0 1 1 6.7 3.4Q12 13 12 15"/><circle cx="12" cy="19.5" r="1.45" stroke="none" fill="currentColor"/>',
-  ][n]
-  return (
-    '<svg aria-hidden="true" width="' +
-    size +
-    '" height="' +
-    size +
-    '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">' +
-    shape +
-    '</svg>'
   )
 }

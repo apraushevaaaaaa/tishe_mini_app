@@ -1,3 +1,4 @@
+import { publishedCatalog, writeToSupabase, followPlaces } from './supabase.js'
 import { surveyUI } from './survey.js'
 import { sensory, description, secondary, reports } from './environment.js'
 import { activities } from './activities.js'
@@ -27,7 +28,47 @@ const save = (key, data) => {
 const tg = window.Telegram?.WebApp,
   telegram = !!tg?.initData,
   standalone = !!window.OFFLINE
+// The hosted Pages build uses Supabase. Preserve the portable offline file and Python deployments.
+const cloud = standalone && location.hostname === 'apraushevaaaaaa.github.io'
+const canPost = cloud && telegram
 const demo = { places: window.CATALOG }
+let catalogVersion = 0,
+  refreshing = false,
+  reloadAgain = false
+async function syncCatalog() {
+  if (refreshing || loading) {
+    reloadAgain = true
+    return
+  }
+  refreshing = true
+  const version = ++catalogVersion
+  try {
+    const next = await publishedCatalog()
+    if (version !== catalogVersion) return
+    if (loading) {
+      reloadAgain = true
+      return
+    }
+    const prior = focusId && find(focusId)
+    loadCatalog(next)
+    if (focusId && !find(focusId)) leavePlace(false)
+    if (focusId && prior && JSON.stringify(prior) !== JSON.stringify(find(focusId)) && !modal.open) {
+      const offset = $('.detailbody').scrollTop
+      openPlace(focusId, false)
+      $('.detailbody').scrollTop = offset
+    }
+    updateList(false, true)
+    if (modal.dataset.screen === 'onboarding' && modal.open) refreshGoal()
+  } catch {
+    /* A transient outage must not replace the live list with an empty map. */
+  } finally {
+    refreshing = false
+    if (reloadAgain && !loading) {
+      reloadAgain = false
+      void syncCatalog()
+    }
+  }
+}
 const token =
   saved('token', '') ||
   Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -100,6 +141,12 @@ document.addEventListener(
   true,
 )
 async function request(path, data, method) {
+  if (cloud) {
+    if (path === 'catalog') return publishedCatalog()
+    if (path === 'report') return writeToSupabase(tg?.initData, data)
+    if (path === 'me' && method === 'DELETE') return writeToSupabase(tg?.initData, null, true)
+    throw Error('Действие недоступно.')
+  }
   if (standalone) return demo
   const response = await fetch('api/' + path, {
     method: method || (data ? 'POST' : 'GET'),
@@ -618,7 +665,7 @@ function openPlace(id, recenter = true) {
     '<div class="destination">' +
     venueLinks(p) +
     '</div>' +
-    (!standalone
+    (!standalone || canPost
       ? action('add:' + id, ic('MessageCircle', 19) + 'Дополнить сведения' + ic('ChevronRight', 18), 'rowlink')
       : '') +
     (config.photoUpload && !standalone && !p.personal
@@ -827,6 +874,8 @@ const surveyForm = surveyUI({
   read,
   put,
   offline: standalone,
+  cloud,
+  canPost,
   request,
   uid,
   notice,
@@ -834,6 +883,7 @@ const surveyForm = surveyUI({
   places: () => places,
   photos: () => config.photoUpload,
   async publish(result) {
+    catalogVersion++
     const fresh = await request('catalog')
     loadCatalog(fresh)
     const p = find(result.place)
@@ -1185,9 +1235,11 @@ async function perform(cmd, b) {
         'privacy',
         'Данные и настройки',
         '<p>Избранное, поиск по фильтрам и черновики хранятся на устройстве. Координаты не записываются в профиль. При загрузке новых участков карты OpenFreeMap может видеть адрес устройства и область просмотра.</p><p>' +
-          (standalone
-            ? 'В автономной версии черновик и ответы остаются на устройстве. Для публикации нужен сервер.'
-            : 'Сервис хранит добровольные ответы, фотографии и заявки. При поиске адреса город и адрес отправляются в геокодер Nominatim. В открытом каталоге нет Telegram ID. Не указывайте личные данные в комментариях.') +
+          (cloud
+            ? 'Анкеты хранятся в Supabase. Опубликованные оценки и комментарии видны всем. Не указывайте личные данные. Для удаления своих анкет откройте ТИШЕ из того же аккаунта Telegram.'
+            : standalone
+              ? 'В автономной версии черновик и ответы остаются на устройстве. Для публикации нужен сервер.'
+              : 'Сервис хранит добровольные ответы, фотографии и заявки. При поиске адреса город и адрес отправляются в геокодер Nominatim. В открытом каталоге нет Telegram ID. Не указывайте личные данные в комментариях.') +
           '</p>' +
           action('wipe', 'Удалить мои данные', 'rowlink'),
       )
@@ -1201,7 +1253,7 @@ async function perform(cmd, b) {
       )
       break
     case 'erase':
-      if (!standalone) await request('me', null, 'DELETE')
+      if (!standalone || canPost) await request('me', null, 'DELETE')
       Object.keys(localStorage)
         .filter((k) => k.startsWith('tishe:' + owner) && !/^\d/.test(k.slice(('tishe:' + owner).length)))
         .forEach((k) => localStorage.removeItem(k))
@@ -1320,6 +1372,10 @@ document.addEventListener('click', async (e) => {
   } finally {
     if (wait) {
       loading = false
+      if (cloud && reloadAgain && !refreshing) {
+        reloadAgain = false
+        void syncCatalog()
+      }
       b.disabled = false
       b.removeAttribute('aria-busy')
     }
@@ -1489,7 +1545,14 @@ async function init() {
   theme()
   if (telegram) tg.onEvent('themeChanged', theme)
   else matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', theme)
-  loadCatalog(standalone ? demo : await request('catalog'))
+  if (cloud) {
+    try {
+      loadCatalog(await publishedCatalog())
+    } catch {
+      loadCatalog(demo)
+      notice('Общая карта недоступна. Показываем исходный каталог.', 5500)
+    }
+  } else loadCatalog(standalone ? demo : await request('catalog'))
   if (!standalone) {
     const me = await request('me')
     for (const a of me.replies) if (a.id.startsWith('at_')) put('response' + a.place, a.answer)
@@ -1524,6 +1587,7 @@ async function init() {
   } else if (!start && (!read('lakeIntro', false) || new URLSearchParams(location.search).has('onboarding')))
     chooseGoal(true)
   root.classList.remove('starting')
+  if (cloud) followPlaces(syncCatalog)
   window.addEventListener('online', () => cart.refresh())
   let wide = !mobile()
   window.addEventListener('resize', () => {

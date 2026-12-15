@@ -89,7 +89,7 @@ export function uploadForm(place) {
   )
 }
 
-export async function uploadPhoto(place, id, request) {
+export async function readPhoto() {
   const file = document.getElementById('photoFile').files[0]
   const author = document.getElementById('photoAuthor').value.trim()
   const role = document.getElementById('photoRole').value
@@ -109,6 +109,9 @@ export async function uploadPhoto(place, id, request) {
     reader.onload = () => resolve(reader.result.split(',')[1])
     reader.readAsDataURL(file)
   })
-  const result = await request('photo', { id, place, author, role, rights, image })
+  return { author, role, rights, image }
+}
+export async function uploadPhoto(place, id, request) {
+  const result = await request('photo', { id, place, ...(await readPhoto()) })
   if (result.status !== 'pending') throw Error('Не удалось отправить фото на проверку.')
 }

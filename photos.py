@@ -99,7 +99,8 @@ def published(c):
 def read(c, ident, master):
     field = "master" if master else "preview"
     row = c.execute(
-        f"SELECT {field} FROM photos WHERE id=? AND status='approved'", (ident,)
+        f"SELECT {field} FROM photos WHERE id=? AND status='approved' AND place IN (SELECT id FROM places WHERE status='published')",
+        (ident,),
     ).fetchone()
     if not row:
         raise LookupError
@@ -133,7 +134,7 @@ def moderate(c, cmd, ident=None, folder=None):
         return
     if cmd == "photo-approve":
         result = c.execute(
-            "UPDATE photos SET status='approved' WHERE id=? AND status='pending' AND grant_text=?",
+            "UPDATE photos SET status='approved' WHERE id=? AND status='pending' AND grant_text=? AND place IN (SELECT id FROM places WHERE status='published')",
             (ident, GRANT),
         )
     elif cmd == "photo-reject":

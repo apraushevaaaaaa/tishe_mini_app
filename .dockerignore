@@ -1,5 +1,6 @@
 *
 !server.py
+!bot.py
 !photos.py
 !moderate.py
 !catalog.json
@@ -8,3 +9,9 @@
 !survey.py
 !survey.json
 public/telegram-setup.html
+
+!community.py
+!feedback.json
+!migrations/
+!migrations/**
+!geocoder.py

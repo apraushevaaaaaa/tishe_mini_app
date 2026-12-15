@@ -1,146 +1,189 @@
-const assert = require('node:assert/strict')
+// Isolated real HTTP+SQLite instance. Nothing is submitted to a public service.
 const { chromium } = require('playwright')
-const form = require('../survey.json')
-const start = process.env.TEST_APP || 'http://127.0.0.1:3000/'
-const url = new URL(start)
-url.searchParams.set('add', '1')
-const standalone = start.endsWith('.html')
+const assert = require('node:assert/strict')
+const { spawn } = require('node:child_process')
+const { once } = require('node:events')
+const fs = require('node:fs')
+const path = require('node:path')
+const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tishe-draft-'))
 ;(async () => {
-  const b = await chromium.launch({
-    executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-    args: ['--no-sandbox'],
-  })
-  const p = await b.newPage({
-    viewport: { width: Number(process.env.WIDTH || 390), height: 844 },
-    isMobile: true,
-    hasTouch: true,
-    locale: 'ru-RU',
-    bypassCSP: true,
-  })
-  p.setDefaultTimeout(7500)
-  const cmd = (x) =>
-    p
-      .locator('dialog [data-do="' + x + '"]')
-      .first()
-      .click()
-  const field = (k) => p.locator('input[name="' + k + '"]')
-  const errors = []
-  const submissions = []
-  p.on('pageerror', (e) => errors.push(String(e)))
-  p.on('request', (req) => {
-    if (req.url().endsWith('/api/suggest')) submissions.push(req.postDataJSON())
-    if (req.url().includes('docs.google.com')) errors.push(req.url())
-  })
-  await p.goto(url.href, { waitUntil: 'domcontentloaded' })
-  await p.locator('#place').waitFor()
-  await p.evaluate(() => document.fonts.ready)
-  assert.equal(await p.locator('.formLink').getAttribute('href'), form.url)
-  await cmd('nextpage')
-  assert(await p.locator('.issue').first().innerText())
-  const picture = async (n) => {
-    if (process.env.PICS) await p.screenshot({ path: process.env.PICS + '/add' + n + '.png' })
-  }
-  await picture('error')
-  for (let i = 0; i < 8; i++) {
-    const keys = form.steps[i].keys
-    if (i === 2) {
-      await cmd('prevpage')
-      assert(await field('kind').last().isChecked())
-      assert.equal(await field('kindOther').inputValue(), 'Книжное кафе')
-      await cmd('nextpage')
-      await cmd('close')
-      await p.reload({ waitUntil: 'domcontentloaded' })
-      await p.locator('[name="noise"]').first().waitFor()
-    }
-    if (i === 0) await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
-    if (i === 2) await p.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
-    await picture(i)
-    const audit = await p.evaluate(async () => {
-      const violations = (
-        await axe.run(document, {
-          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
-        })
-      ).violations
-      const box = document.querySelector('.dialogbody')
-      return [
-        violations.map((v) => [v.id, v.nodes.slice(0, 2).map((n) => n.target)]),
-        box.scrollWidth > box.clientWidth + 1,
-      ]
+  const child = spawn(
+    'python3',
+    [
+      '-c',
+      "import server;server.setup();s=server.Server(('127.0.0.1',0),server.Handler);print(s.server_port,flush=True);s.serve_forever()",
+    ],
+    {
+      env: { ...process.env, TISHE_DB: folder + '/db', TELEGRAM_BOT_TOKEN: '', APP_MODE: 'preview' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  )
+  let browser
+  try {
+    const [port] = await once(child.stdout, 'data'),
+      base = 'http://127.0.0.1:' + String(port).trim() + '/'
+    browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+      args: ['--no-sandbox'],
     })
-    console.log(i + 1, keys, JSON.stringify(audit))
-    assert.deepEqual(audit, [[], false])
-    for (const k of keys) {
-      const q = form.questions[k]
-      assert.equal(await p.locator('#title-' + k).innerText(), q.title)
-      if (q.options) {
-        assert.deepEqual(await field(k).evaluateAll((els) => els.map((e) => e.value)), q.options)
-        if (k === 'permission') {
-          await cmd('sendplace')
-          assert.equal(submissions.length, 0)
-          assert(await p.locator('[data-key=permission] .issue').innerText())
-        }
-        if (q.other && ['kind', 'sounds', 'aids'].includes(k)) {
-          await field(k).last().check()
-          if (k === 'kind') {
-            await cmd('nextpage')
-            assert(await p.locator('[data-key=kind] .issue').innerText())
-          }
-          await field(k + 'Other').fill(k === 'kind' ? 'Книжное кафе' : 'Наблюдение')
-          if (q.type === 'checkbox') await field(k).first().check()
-        } else if (k === 'comfort') {
-          await field(k).last().check()
-          await p.locator('[data-reset=comfort]').click()
-          assert(!(await field(k).last().isChecked()))
-          await field(k).nth(3).check()
-        } else
-          await field(k)
-            .nth(k === 'permission' ? 1 : 0)
-            .check()
-      } else {
-        await p
-          .locator('#' + k)
-          .fill(
-            {
-              place: 'Тест <наблюдение>',
-              location: 'Москва, пример',
-              note: 'Только для исследования',
-              odorDetails: 'Пример',
-            }[k],
-          )
-      }
+    const opts = {
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      locale: 'ru-RU',
+      reducedMotion: 'reduce',
     }
-    if (i < 7) await cmd('nextpage')
+    const p = await browser.newPage(opts),
+      other = await browser.newPage(opts)
+    const errors = []
+    for (const page of [p, other]) {
+      page.setDefaultTimeout(7500)
+      page.on('pageerror', (e) => errors.push(e.message))
+    }
+    const act = (k, page = p) =>
+      page
+        .locator('[data-do="' + k + '"]:visible')
+        .last()
+        .click()
+    const check = (field, n, page = p) => page.check('input[name="' + field + '"][value="' + n + '"]')
+    const step = async (n) => assert.equal(await p.locator('.progress span').textContent(), 'Шаг ' + n + ' из 5')
+    await p.goto(base + '?add=1')
+    await step(1)
+    await act('nextpage')
+    assert.match(await p.locator('.formerror').innerText(), /название/)
+    await p.fill('#name', 'Пена')
+    await act('survey:choose:pena')
+    await act('survey:change')
+    await p.fill('#name', 'Кафе Автотест')
+    await p.fill('#addr', 'Улица Теста, 4')
+    await p.selectOption('#kind', 'Кофейня')
+    await p.check('#confirmPoint')
+    await act('nextpage')
+    await step(1)
+    assert.match(await p.locator('.formerror').innerText(), /на карте/)
+    await p.locator('#picker').click({ position: { x: 84, y: 112 } })
+    await p.check('#confirmPoint')
+    await act('nextpage')
+    await step(2)
+    await check('noise', 0)
+    await act('nextpage')
+    await step(3)
+    await check('light', 0)
+    await check('light', 1)
+    await check('light', 5)
+    assert.equal(await p.locator('.responseList input:checked').count(), 1)
+    await check('light', 0)
+    await check('light', 1)
+    await act('prevpage')
+    await step(2)
+    assert(await p.locator('[name=noise][value="0"]').isChecked())
+    await act('nextpage')
+    assert.equal(await p.locator('.responseList input:checked').count(), 2)
+    await p.reload()
+    await step(3)
+    await act('nextpage')
+    await step(4)
+    await check('crowd', 0)
+    await act('nextpage')
+    await step(5)
+    await check('features', 0)
+    await check('features', 5)
+    await check('features', 1)
+    assert.equal(await p.locator('.responseList input:checked').count(), 1)
+    await p.fill('#comment', 'У окна мягкий свет.')
+    await p.route('**/api/report', (r) => r.abort(), { times: 1 })
+    await act('sendplace')
+    await p.locator('.formerror:not(:empty)').waitFor()
+    await step(5)
+    assert.equal(await p.locator('[data-screen=published]').count(), 0)
+    let request
+    p.on('request', (r) => {
+      if (r.url().endsWith('/api/report')) request = r
+    })
+    await act('sendplace')
+    await p.locator('[data-screen=published]').waitFor()
+    const repeat = await p.request.post(base + 'api/report', {
+      headers: { 'X-Session-Key': request.headers()['x-session-key'] },
+      data: request.postDataJSON(),
+    })
+    assert.equal(repeat.status(), 200)
+    const id = (await repeat.json()).place
+    await act('seeplace:' + id)
+    assert.match(await p.locator('.placeContent').innerText(), /Добавлено пользователем/)
+    assert.match(await p.locator('.insights').innerText(), /Оценок — 1/)
+    await act('feedback:at_' + id)
+    await act('answer:at_' + id + ':1')
+    await p.locator('[data-screen=thanks]').waitFor()
+    await p.evaluate(() => localStorage.clear())
+    await other.goto(base)
+    await act('close', other)
+    await other.fill('#query', 'Кафе Автотест')
+    assert.equal(await other.locator('.card').count(), 1)
+    await act('filters', other)
+    await act('filter:noise:0', other)
+    await act('filter:light:0', other)
+    await act('apply', other)
+    assert.equal(await other.locator('.card').count(), 1)
+    await other.locator('.pin[data-id="' + id + '"]').waitFor()
+    await act('open:' + id, other)
+    await act('add:' + id, other)
+    await other.check('#confirmPoint')
+    await act('nextpage', other)
+    for (const [field, n] of [
+      ['noise', 2],
+      ['light', 5],
+      ['crowd', 3],
+      ['features', 6],
+    ]) {
+      await check(field, n, other)
+      if (field !== 'features') await act('nextpage', other)
+    }
+    await act('sendplace', other)
+    await act('seeplace:' + id, other)
+    assert.match(await other.locator('.environment').innerText(), /Тихо \(1\).*Громко \(1\)/)
+    await p.goto(base + '?place=' + id)
+    assert.match(await p.locator('.insights').innerText(), /Оценок — 2/)
+    await act('back')
+    await p.fill('#query', 'Кафе Автотест')
+    await act('filters')
+    await act('filter:noise:0')
+    await act('apply')
+    assert.equal(await p.locator('.card').count(), 0)
+    await act('reset')
+    const cdp = await p.context().newCDPSession(p)
+    async function swipe(y, dy) {
+      for (let i = 0; i < 11; i++)
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: i ? 'touchMove' : 'touchStart',
+          touchPoints: [{ x: 155, y: y + (i * dy) / 10 }],
+        })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await p.waitForTimeout(360)
+    }
+    const state = () => p.getAttribute('#root', 'data-size')
+    await swipe(726, -220)
+    assert.equal(await state(), 'full')
+    await swipe(650, -250)
+    assert(await p.locator('#results').evaluate((e) => e.scrollTop > 0))
+    await p.locator('#results').evaluate((e) => (e.scrollTop = 0))
+    await swipe(360, 165)
+    assert.equal(await state(), 'mid')
+    await act('size')
+    assert.equal(await state(), 'full')
+    await act('size')
+    assert.equal(await state(), 'mini')
+    await act('size')
+    assert.equal(await state(), 'mid')
+    assert.deepEqual(errors, [])
+    console.log(
+      'Passed five steps, draft, back, lookup, network failure, retries, two sessions, filters, map, gestures and handle.',
+    )
+  } finally {
+    await browser?.close()
+    child.kill()
+    fs.rmSync(folder, { recursive: true, force: true })
   }
-  await cmd('sendplace')
-  await p.locator('[data-screen=thanks]').waitFor()
-  assert.match(await p.locator('dialog').innerText(), /На карте они не появятся/)
-  if (!standalone) {
-    assert.equal(submissions.length, 1)
-    assert.equal(submissions[0].answers.comfort, '4')
-    assert.equal(submissions[0].answers.sounds.length, 2)
-    assert.equal(
-      await p.evaluate(async () => {
-        let me = await fetch('api/me', { headers: { 'X-Session-Key': JSON.parse(localStorage['tishe:token']) } })
-        return (await me.json()).submissions.length
-      }),
-      0,
-    )
-    await p.evaluate(() =>
-      fetch('api/me', { method: 'DELETE', headers: { 'X-Session-Key': JSON.parse(localStorage['tishe:token']) } }),
-    )
-  } else assert.equal(submissions.length, 0)
-  await cmd('close')
-  await p.locator('#foot [data-do=add]').click()
-  assert.equal(await p.locator('#place').inputValue(), '')
-  await p.locator('#place').fill('Черновик')
-  await cmd('dropdraft')
-  await cmd('cleardraft')
-  assert.equal(await p.locator('#place').inputValue(), '')
-  await picture('first')
-  assert.deepEqual(errors, [])
-  await b.close()
-  console.log('Form, validation, draft, clearing and private answers passed.')
 })().catch((err) => {
   console.error(err)
-  process.exit(1)
+  process.exitCode = 1
 })

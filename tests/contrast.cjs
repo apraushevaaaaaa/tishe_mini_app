@@ -19,15 +19,21 @@ function contrast(a, b) {
   return (h + 0.05) / (l + 0.05)
 }
 const text = [
-  ['181818', 'ffffff'],
-  ['181818', 'f6f6f6'],
-  ['181818', 'f1f1f1'],
+  ['202632', 'edf1fc'],
+  ['525a64', 'edf1fc'],
+  ['b4caff', '202632'],
+  ['f6f7fa', '2a3651'],
+  ['c7cfdf', '303b50'],
+  ['202632', 'e0e6f5'],
+  ['202632', 'ffffff'],
+  ['202632', 'f6f7fa'],
+  ['202632', 'f1f1f1'],
   ['161616', 'ffffff'],
   ['191919', 'ffffff'],
-  ['326779', 'ffffff'],
-  ['4b4b4b', 'ffffff'],
+  ['3d5db5', 'ffffff'],
+  ['525a64', 'ffffff'],
   ['444444', 'ffffff'],
-  ['326779', 'f6f6f6'],
+  ['3d5db5', 'f6f7fa'],
   ['282828', 'f2f2f2'],
   ['252525', 'ffffff'],
   ['343434', 'ffffff'],
@@ -40,27 +46,29 @@ const text = [
   ['656565', 'ffffff'],
   ['202020', 'ffffff'],
   ['272727', 'ffffff'],
-  ['4b4b4b', 'f6f6f6'],
+  ['525a64', 'f6f7fa'],
   ['232323', 'ffffff'],
-  ['285261', 'ffffff'],
-  ['326779', 'f4f4f4'],
-  ['326779', 'f0f0f0'],
+  ['3d5db5', 'ffffff'],
+  ['3d5db5', 'f4f4f4'],
+  ['3d5db5', 'edf1fc'],
   ['4e4e4e', 'ffffff'],
   ['717171', 'ffffff'],
 ]
 const icons = [
+  ['5578d4', 'ffffff'],
+  ['83899a', 'ffffff'],
   ['838383', 'ffffff'],
   ['717171', 'fbfbfb'],
-  ['717171', 'f6f6f6'],
+  ['717171', 'f6f7fa'],
   ['717171', 'ffffff'],
   ['303030', 'ffffff'],
   ['1a1a1a', 'ffffff'],
   ['222222', 'ffffff'],
   ['212121', 'ffffff'],
-  ['326779', 'ffffff'],
+  ['3d5db5', 'ffffff'],
   ['464646', 'ffffff'],
-  ['326779', 'f1f1f1'],
-  ['285261', 'f6f6f6'],
+  ['3d5db5', 'f1f1f1'],
+  ['3d5db5', 'f6f7fa'],
 ]
 function test(pairs, min) {
   const scores = pairs.map(([a, b]) => {
@@ -73,4 +81,4 @@ function test(pairs, min) {
 }
 test(text, 4.5)
 test(icons, 3)
-console.log('Accent on white '+contrast('326779','ffffff').toFixed(2)+':1')
+console.log('Accent on white ' + contrast('3d5db5', 'ffffff').toFixed(2) + ':1')

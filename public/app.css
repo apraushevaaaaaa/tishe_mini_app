@@ -5025,6 +5025,19 @@ button {
 #modal[data-screen='onboarding'] {
   height: var(--viewport, 100dvh);
 }
+#modal[data-screen='onboarding'] .introTitle h2 {
+  font-family: Nunito, sans-serif;
+  font-weight: 600;
+}
+#modal .welcomeBar .iconbtn.skip {
+  justify-content: center;
+}
+#modal .interest > svg.icon {
+  stroke-width: 1.1;
+}
+#modal .welcome {
+  scroll-padding-bottom: calc(96px + var(--safe));
+}
 #modal[data-screen='onboarding'][data-first='true'] .scene {
   filter: none;
 }

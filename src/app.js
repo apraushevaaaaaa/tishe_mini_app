@@ -89,14 +89,12 @@ let config = {},
   fav = read('fav', []),
   hidePictures = read('hidePictures', false),
   low = read('low', false)
-let pref = read('settings', {}),
-  city = pref.city || 'Москва',
+const pref = read('settings', {})
+let city = pref.city || 'Москва',
   category = 0,
-  filters = pref.filters || {},
-  goal = pref.goal || '',
+  filters = {},
+  goalIds = [],
   sort = 'best'
-delete filters.same
-if (['Тихая или не отмечена', 'Не отмечена'].includes(filters.music)) delete filters.music
 let pendingDetail = false,
   previousView = 'mid',
   focusId = '',
@@ -125,7 +123,8 @@ const chevron = ic('ChevronDown', 16)
 const count = (n, a = 'место', b = 'места', c = 'мест') =>
   n + ' ' + (n % 100 >= 11 && n % 100 <= 14 ? c : n % 10 === 1 ? a : [2, 3, 4].includes(n % 10) ? b : c)
 function persist() {
-  put('settings', { city, filters, goal })
+  put('settings', { ...pref, city })
+  saveVisit()
   put('fav', fav)
   put('low', low)
   put('hidePictures', hidePictures)
@@ -172,6 +171,12 @@ async function request(path, data, method) {
 }
 function adaptTG() {
   if (!telegram) return
+  // Telegram may reuse a WebView with a new launch fragment. The SDK reads it
+  // once at load time. Merely returning from the background is not a launch.
+  window.addEventListener('hashchange', () => {
+    const data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData')
+    if (data && data !== tg.initData) location.reload()
+  })
   tg.ready()
   tg.expand()
   if (tg.isVersionAtLeast('6.1')) {
@@ -214,43 +219,58 @@ const cart = setupMap(openPlace, (tap) => {
   q.blur()
 })
 const goals = {
-  talk: [
-    'Спокойно поговорить',
-    'MessageCircle',
-    'Тихие кафе, где во время визита было мало людей.',
-    'Поговорить',
-  ],
-  eat: ['Поесть или выпить кофе', 'Coffee', 'Кафе, пекарни и рестораны с отзывами об обстановке.', 'Поесть'],
-  walk: ['Погулять', 'Trees', 'Улицы и парки. Для «Царицына» есть схема прогулки.', 'Прогулка'],
-  art: ['Сходить в музей', 'Landmark', 'Музеи и культурные центры с советами для визита.', 'В музей'],
-  study: [
-    'Почитать или поработать',
-    'BookOpen',
-    'Кафе и библиотеки, где было тихо и немноголюдно.',
-    'Поработать',
-  ],
-  rest: [
-    'Отдохнуть от шума',
-    'Headphones',
-    'Места с тихой зоной или отдельной комнатой для отдыха.',
-    'Отдохнуть',
-  ],
+  talk: ['Спокойно поговорить', 'MessageCircle', 'Поговорить'],
+  eat: ['Поесть или выпить кофе', 'Coffee', 'Поесть'],
+  walk: ['Погулять', 'Trees', 'Прогулка'],
+  art: ['Посетить выставку или музей', 'Landmark', 'В музей'],
+  study: ['Поработать или поучиться', 'BookOpen', 'Поработать'],
+  rest: ['Отдохнуть', 'Headphones', 'Отдохнуть'],
+  together: ['Провести время с близкими', 'UsersRound', 'С близкими'],
+  inclusive: ['Посетить инклюзивное пространство', 'Accessibility', 'Инклюзия'],
 }
-let intent = '',
+let intent = [],
   destination = ''
-// Keep existing per-account flags. An unidentified WebView must never inherit
-// another visitor's shared "tg" flag or the standalone browser flag.
-const rememberIntro = telegram
-  ? /^[1-9]\d*$/.test(tg.initDataUnsafe?.user?.id)
-  : !tg?.platform || tg.platform === 'unknown'
 
-function finishIntro() {
-  if (modal.dataset.screen === 'onboarding' && modal.dataset.first === 'true' && rememberIntro)
-    put('lakeIntro', true)
+// In-memory state survives minimize/activate and BFCache. The tab snapshot is
+// only for a restored document, never a new navigation, even in a reused tab.
+const visitKey = 'tishe:visit'
+let visitId = '',
+  introClosed = false
+async function restoreVisit() {
+  try {
+    if (telegram) {
+      // Do not store signed launch data or query IDs in preferences.
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tg.initData))
+      visitId = Array.from(new Uint8Array(hash)).join('.')
+    } else visitId = owner
+    const navigation = performance.getEntriesByType('navigation')[0]
+    if (!['reload', 'back_forward'].includes(navigation?.type)) return
+    const snapshot = JSON.parse(sessionStorage.getItem(visitKey))
+    if (snapshot?.id !== visitId || snapshot.city !== city || !snapshot.closed) return
+    if (!Array.isArray(snapshot.goals) || !snapshot.filters || typeof snapshot.filters !== 'object') return
+    goalIds = [...new Set(snapshot.goals.filter((id) => Object.hasOwn(goals, id)))]
+    filters = snapshot.filters
+    introClosed = true
+  } catch {
+    // Storage may be disabled. Normal navigation still works in memory.
+  }
+}
+function saveVisit() {
+  if (!visitId) return
+  try {
+    sessionStorage.setItem(
+      visitKey,
+      JSON.stringify({ id: visitId, city, goals: goalIds, filters, closed: introClosed }),
+    )
+  } catch {}
+}
+function goalLabel(full = false) {
+  if (goalIds.length === 1) return goals[goalIds[0]][full ? 0 : 2]
+  return goalIds.length ? count(goalIds.length, 'цель', 'цели', 'целей') : full ? 'Выбрать' : 'Цель визита'
 }
 
 function chooseGoal(first = false) {
-  intent = goal
+  intent = [...goalIds]
   destination = city
   modal.dataset.screen = 'onboarding'
   modal.dataset.first = String(first)
@@ -273,7 +293,7 @@ function chooseGoal(first = false) {
       .map((c) => '<option ' + (c === city ? 'selected' : '') + '>' + esc(c) + '</option>')
       .join('') +
     '</select></label>' +
-    action('close', first ? 'Пропустить' : 'Отмена', 'skip') +
+    (first ? iconBtn('close', 'Закрыть онбординг', 'X', 22, 'skip') : action('close', 'Отмена', 'skip')) +
     '</div>' +
     '<div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2>' +
     (first ? waves : '') +
@@ -284,7 +304,7 @@ function chooseGoal(first = false) {
       .map(([v, [n]]) =>
         action(
           'setgoal:' + v,
-          activities[v] + '<span>' + n + '</span><i>' + ic('Check', 16) + '</i>',
+          (activities[v] || ic(goals[v][1], 40)) + '<span>' + n + '</span><i>' + ic('Check', 16) + '</i>',
           'interest ' + v,
           'aria-pressed="false"',
         ),
@@ -306,23 +326,24 @@ function chooseGoal(first = false) {
 }
 function goalResults() {
   const f = destination === city ? filters : {}
-  return places.filter((p) => !p.personal && p.city === destination && passes(p, f, intent))
+  return places.filter((p) => !p.personal && p.city === destination && matchScore(p, f, intent) >= 0)
 }
 function refreshGoal() {
   const n = goalResults().length
   for (const btn of modal.querySelectorAll('.interest'))
-    btn.setAttribute('aria-pressed', String(btn.dataset.do === 'setgoal:' + intent))
+    btn.setAttribute('aria-pressed', String(intent.includes(btn.dataset.do.slice('setgoal:'.length))))
   $('.where span').textContent = destination
-  const hint = intent ? goals[intent][2] : 'Выберите занятие. Мы учтём шум, свет и количество людей.'
-  $('#goalHelp').textContent = n ? hint : 'Мест пока нет. Попробуйте другую цель или город.'
+  $('#goalHelp').textContent = n
+    ? 'Можно выбрать несколько вариантов'
+    : 'Можно выбрать несколько вариантов. Мест пока нет. Измените выбор или город.'
   const confirm = modal.querySelector('[data-do="confirmgoal"]')
   confirm.innerHTML =
     '<span>' +
     (n
-      ? intent || (destination === city && Object.keys(filters).length)
+      ? intent.length || (destination === city && Object.keys(filters).length)
         ? 'Показать ' + count(n)
         : 'Все места на карте'
-      : 'Показать все места') +
+      : 'Показать · 0 мест') +
     '</span>' +
     ic('ArrowRight', 23)
 }
@@ -342,7 +363,29 @@ const checks = {
   smell: 'Без заметных запахов',
   guide: 'Есть рекомендации площадки',
 }
-function passes(p, f = filters, g = goal) {
+function matchesGoal(p, id) {
+  switch (id) {
+    case 'eat':
+      return cat(p) === 1
+    case 'walk':
+      return ['arbat', 'tsar'].includes(p.id) || ['Парк', 'Улицы', 'Сквер'].includes(p.kind)
+    case 'talk':
+      return cat(p) === 1 && p.noise === 0 && p.crowd === 'Мало людей' && p.music !== 'Громкая'
+    case 'study':
+      return p.noise === 0 && [1, 3].includes(cat(p)) && ['Мало людей', 'Умеренно'].includes(p.crowd)
+    case 'rest':
+      return p.quiet
+    case 'art':
+      return cat(p) === 2
+    case 'together':
+      return [1, 2].includes(cat(p)) || matchesGoal(p, 'walk')
+    case 'inclusive':
+      return Boolean(guides[p.id]?.length)
+  }
+}
+
+// -1 excludes a place. Each matching goal adds one point after all filters pass.
+function matchScore(p, f, ids) {
   // Fill only gaps for matching. Keep the original and the visitor evidence separate in the card.
   const visitor = p.reports?.traits
   const visitorLight = p.community || (visitor && (!p.light || p.light === 'Нет данных'))
@@ -354,20 +397,8 @@ function passes(p, f = filters, g = goal) {
       quiet: p.quiet ?? visitor.quiet,
       consistentLight: visitor.consistentLight,
     }
-  if (g === 'eat' && cat(p) !== 1) return false
-  if (g === 'walk' && !['arbat', 'tsar'].includes(p.id) && !['Парк', 'Улицы', 'Сквер'].includes(p.kind))
-    return false
-  if (g === 'talk' && !(cat(p) === 1 && p.noise === 0 && p.crowd === 'Мало людей' && p.music !== 'Громкая'))
-    return false
-  if (
-    g === 'study' &&
-    !(p.noise === 0 && [1, 3].includes(cat(p)) && ['Мало людей', 'Умеренно'].includes(p.crowd))
-  )
-    return false
-  if (g === 'rest' && !p.quiet) return false
-  if (g === 'art' && cat(p) !== 2) return false
-  if (f.area && p.area !== f.area && p.district !== f.area) return false
-  if (f.noise && noiseNames[p.noise] !== f.noise) return false
+  if (f.area && p.area !== f.area && p.district !== f.area) return -1
+  if (f.noise && noiseNames[p.noise] !== f.noise) return -1
   if (
     f.music &&
     !(f.music === 'Тихая или без музыки'
@@ -376,20 +407,20 @@ function passes(p, f = filters, g = goal) {
         ? p.music === 'Не было'
         : p.music === f.music)
   )
-    return false
-  if (f.people && p.crowd !== f.people) return false
+    return -1
+  if (f.people && p.crowd !== f.people) return -1
   if (f.light) {
     const wanted = f.light === 'Естественное' ? 'днев' : f.light.toLowerCase().slice(0, 4)
     if (
       visitorLight
-        ? !p.consistentLight.some(
+        ? !p.consistentLight?.some(
             (x) =>
               x === (f.light === 'Дневное' ? 'Естественное' : f.light) ||
               (f.light === 'Умеренное' && x === 'Умеренное искусственное'),
           )
         : !p.light?.toLowerCase().includes(wanted)
     )
-      return false
+      return -1
   }
   if (
     (f.quiet && !p.quiet) ||
@@ -397,10 +428,13 @@ function passes(p, f = filters, g = goal) {
     (f.smell && !p.smell?.startsWith('Не заметил') && !p.smell?.startsWith('Выраженных')) ||
     (f.guide && !p.source)
   )
-    return false
-  return true
+    return -1
+  if (!ids.length) return 0
+  const hits = ids.filter((id) => matchesGoal(p, id)).length
+  return hits || -1
 }
-function results(f = filters, g = goal) {
+function results(f = filters) {
+  const scores = new Map()
   const query = textMatch(q.value)
   let a = places.filter((p) => {
     if (showFav)
@@ -408,7 +442,10 @@ function results(f = filters, g = goal) {
         (collection?.mine ? additions : fav).includes(p.id) &&
         (!query || textMatch(p.name + p.addr + p.area + p.city).includes(query))
       )
-    if (p.personal || p.city !== city || (category && cat(p) !== category) || !passes(p, f, g)) return false
+    if (p.personal || p.city !== city || (category && cat(p) !== category)) return false
+    const score = matchScore(p, f, goalIds)
+    if (score < 0) return false
+    scores.set(p, score)
     return (
       !query ||
       textMatch(
@@ -416,6 +453,8 @@ function results(f = filters, g = goal) {
       ).includes(query)
     )
   })
+  // Stable sort keeps goal relevance as a tie-breaker for explicit sort orders.
+  if (!showFav && goalIds.length > 1) a.sort((a, b) => scores.get(b) - scores.get(a))
   if (sort === 'quiet') a.sort((a, b) => a.noise - b.noise)
   if (sort === 'abc') a.sort((a, b) => a.name.localeCompare(b.name, 'ru'))
   if (sort === 'near' && myPos) a.sort((a, b) => distance(a) - distance(b))
@@ -504,13 +543,11 @@ function drawHead() {
   $('#filters').innerHTML = ic('SlidersHorizontal', 23) + (c ? '<b>' + c + '</b>' : '')
   $('#when').innerHTML = action(
     'goal',
-    ic(goal ? goals[goal][1] : 'MessageCircle', 18) +
-      '<span>' +
-      (goal ? goals[goal][3] : 'Цель визита') +
-      '</span>' +
-      chevron,
-    'pill ' + (goal ? 'active' : ''),
-    'aria-label="Цель визита' + (goal ? ' · ' + esc(goals[goal][3]) + ' · ' + esc(goals[goal][0]) : '') + '"',
+    ic(goals[goalIds[0]]?.[1] || 'MessageCircle', 18) + '<span>' + goalLabel() + '</span>' + chevron,
+    'pill ' + (goalIds.length ? 'active' : ''),
+    'aria-label="Цель визита' +
+      (goalIds.length ? ' · ' + goalIds.map((id) => esc(goals[id][0])).join(', ') : '') +
+      '"',
   )
   $('#categories').innerHTML =
     catnames
@@ -566,7 +603,7 @@ function updateList(fit = false, keep = false) {
       : 'Избранное'
     : q.value
       ? 'Результаты'
-      : goal || category || Object.keys(filters).length
+      : goalIds.length || category || Object.keys(filters).length
         ? 'Подходящие места'
         : 'Места в городе'
   $('#result-head').innerHTML =
@@ -603,7 +640,7 @@ function updateList(fit = false, keep = false) {
   $('#results').scrollTop = keep ? y : 0
   cart.show(list, focusId, low)
   if (fit && list.length)
-    cart.fit(list, !q.value && !category && !goal && !Object.keys(filters).length && !showFav)
+    cart.fit(list, !q.value && !category && !goalIds.length && !Object.keys(filters).length && !showFav)
 }
 function render(fit = false, keep = false) {
   persist()
@@ -629,7 +666,7 @@ function reset() {
   q.value = ''
   showFav = false
   filters = {}
-  goal = ''
+  goalIds = []
   category = 0
   sort = 'best'
   leavePlace(false)
@@ -808,6 +845,10 @@ function dialog(id, title, body, foot = '') {
 }
 function close() {
   if (modal.dataset.screen === 'onboarding') {
+    if (modal.dataset.first === 'true') {
+      introClosed = true
+      saveVisit()
+    }
     root.classList.remove('welcoming')
     const here = new URL(location.href)
     if (here.searchParams.has('onboarding')) {
@@ -1119,7 +1160,6 @@ async function perform(cmd, b) {
       back()
       break
     case 'close':
-      finishIntro()
       close()
       break
     case 'size':
@@ -1217,9 +1257,11 @@ async function perform(cmd, b) {
       category = Number(k)
       if (
         !category ||
-        !places.some((p) => p.city === city && !p.personal && cat(p) === category && passes(p, {}, goal))
+        !places.some(
+          (p) => p.city === city && !p.personal && cat(p) === category && matchScore(p, {}, goalIds) >= 0,
+        )
       )
-        goal = ''
+        goalIds = []
       render(true)
       setHeight('mid')
       break
@@ -1285,22 +1327,20 @@ async function perform(cmd, b) {
       chooseGoal(true)
       break
     case 'setgoal':
-      intent = k === intent ? '' : k
+      intent = intent.includes(k) ? intent.filter((id) => id !== k) : [...intent, k]
       refreshGoal()
       break
     case 'confirmgoal': {
-      const empty = !goalResults().length
-      if (city !== destination || empty) {
+      if (city !== destination) {
         filters = {}
       }
       collection = null
       if (personal) showProfile(false)
       city = destination
-      goal = empty ? '' : intent
+      goalIds = [...intent]
       q.value = ''
       category = 0
       showFav = false
-      finishIntro()
       close()
       leavePlace(false)
       render(true)
@@ -1411,6 +1451,9 @@ async function perform(cmd, b) {
       Object.keys(localStorage)
         .filter((k) => k.startsWith('tishe:' + owner) && !/^\d/.test(k.slice(('tishe:' + owner).length)))
         .forEach((k) => localStorage.removeItem(k))
+      try {
+        sessionStorage.removeItem(visitKey)
+      } catch {}
       location.reload()
       break
     case 'share':
@@ -1577,7 +1620,8 @@ q.oninput = () => {
   clearTimeout(typing)
   updateList(false)
   typing = setTimeout(() => {
-    if (current.length) cart.fit(current, !q.value && !category && !goal && !Object.keys(filters).length)
+    if (current.length)
+      cart.fit(current, !q.value && !category && !goalIds.length && !Object.keys(filters).length)
   }, 260)
 }
 q.onkeydown = (e) => {
@@ -1675,7 +1719,7 @@ function profileContent() {
     ) +
     '<div class="shortcuts">' +
     (additions ? compact('mine', 'MapPin', 'Мои добавления', String(additions.length)) : '') +
-    compact('goal', goal ? goals[goal][1] : 'Compass', 'Цель визита', goal ? goals[goal][0] : 'Выбрать') +
+    compact('goal', goals[goalIds[0]]?.[1] || 'Compass', 'Цель визита', goalLabel(true)) +
     '</div>' +
     '<h2>Настройки</h2><div class="settings">' +
     nav('city', 'MapPin', 'Город', city) +
@@ -1765,19 +1809,25 @@ async function init() {
     const me = await request('me')
     for (const a of me.replies) if (a.id.startsWith('at_')) put('response' + a.place, a.answer)
   }
-  if (!Object.prototype.hasOwnProperty.call(goals, goal)) goal = ''
+  await restoreVisit()
   if (!cityList().includes(city)) city = 'Москва'
   root.dataset.size = 'mid'
   render(true)
   const params = new URLSearchParams(location.search)
-  // Only an actual destination can bypass first launch, not an arbitrary startapp tag.
   const start = find(tg?.initDataUnsafe?.start_param) || find(params.get('place'))
   if (params.has('onboarding')) {
     chooseGoal(true)
   } else if (start) {
-    city = start.city
-    reset()
-    openPlace(start.id)
+    if (!introClosed) {
+      city = start.city
+      reset()
+      openPlace(start.id)
+      if (telegram) chooseGoal(true)
+    }
+  } else if (telegram && !introClosed) {
+    chooseGoal(true)
+    // Keep an explicit survey link actionable after the launch sheet closes.
+    if (params.has('add')) modal.addEventListener('close', () => surveyForm.open(), { once: true })
   } else if (params.has('add')) {
     surveyForm.open()
   } else if (config.downloads && params.has('downloads')) {
@@ -1795,7 +1845,7 @@ async function init() {
         '<p class="caption">Откройте скачанный файл в современном браузере. Черновики сохраняются на устройстве.</p>',
       submit('close', 'К карте'),
     )
-  } else if (!rememberIntro || read('lakeIntro', false) !== true) chooseGoal(true)
+  } else if (!introClosed) chooseGoal(true)
   $('#startup')?.remove()
   root.classList.remove('starting')
   if (cloud) followPlaces(syncCatalog, telegram ? tg : null)
@@ -1808,7 +1858,7 @@ async function init() {
       cart.refresh()
       cart.fit(
         focusId ? [find(focusId)] : current,
-        !focusId && !q.value && !category && !goal && !showFav && !Object.keys(filters).length,
+        !focusId && !q.value && !category && !goalIds.length && !showFav && !Object.keys(filters).length,
       )
     }
   })

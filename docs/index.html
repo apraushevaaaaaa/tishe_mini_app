@@ -8730,7 +8730,7 @@ button {
 [data-theme='dark'] :is(.logo, .profile-logo, .introBrand) img {
   filter: brightness(0) invert(1);
 }
-[data-theme='dark'] .scene {
+[data-theme='dark'] [data-first='false'] .scene {
   background-image: none;
 }
 #root #finder #when .pill {
@@ -9440,6 +9440,60 @@ button {
 }
 #modal[data-screen='onboarding'] {
   height: var(--viewport, 100dvh);
+}
+#modal[data-screen='onboarding'][data-first='true'] .scene {
+  filter: none;
+}
+[data-theme='dark'] #modal[data-first='true'] .scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #15213ac9;
+}
+#modal[data-screen='onboarding'][data-first='true'] .introTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#modal .introTitle .profile-waves {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  height: 4.5rem;
+  z-index: auto;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, black 62%);
+}
+#modal[data-screen='onboarding'][data-first='true'] .introFoot {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  #modal[data-first='true'] .introTitle h2 {
+    font-size: 1.65rem;
+    white-space: normal;
+  }
+  #modal[data-first='true'] .introTitle .profile-waves {
+    height: 2rem;
+  }
+  #modal[data-first='true'] #goalHelp {
+    margin-block: 6px 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #modal[data-screen='onboarding'][data-first='true'] .introBody {
+    animation: introAppear 180ms ease-out;
+  }
+  #modal[data-screen='onboarding'][data-first='true'] .interest {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  }
+}
+@keyframes introAppear {
+  from {
+    opacity: 0.8;
+  }
 }
 #modal:not([data-screen='onboarding']) {
   max-height: calc(var(--viewport, 100dvh) - 24px - var(--top));
@@ -17323,6 +17377,11 @@ Suggested solution: ${env.workaround}`;
   };
   var intent = "";
   var destination = "";
+  var rememberIntro = telegram ? /^[1-9]\d*$/.test(tg.initDataUnsafe?.user?.id) : !tg?.platform || tg.platform === "unknown";
+  function finishIntro() {
+    if (modal.dataset.screen === "onboarding" && modal.dataset.first === "true" && rememberIntro)
+      put("lakeIntro", true);
+  }
   function chooseGoal(first = false) {
     intent = goal;
     destination = city;
@@ -17331,7 +17390,7 @@ Suggested solution: ${env.workaround}`;
     modal.oninput = modal.onchange = null;
     modal.setAttribute("aria-labelledby", "modalTitle");
     const logo = '<div class="logo"><img alt="" src="' + (window.LOGO || "icon.svg") + '"><span>тише</span></div>';
-    modal.innerHTML = '<div class="scene" aria-hidden="true">' + logo + '</div><div class="scroll dialogbody welcome"><div class="introBody"><div class="welcomeBar">' + logo + '<label class="where">' + ic("MapPin", 17) + "<span></span>" + chevron + '<select aria-label="Город">' + cityList().map((c) => "<option " + (c === city ? "selected" : "") + ">" + esc(c) + "</option>").join("") + "</select></label>" + action("close", first ? "Пропустить" : "Отмена", "skip") + '</div><div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2></div><p id="goalHelp" aria-live="polite"></p><div class="interests" role="group" aria-labelledby="modalTitle" aria-describedby="goalHelp">' + Object.entries(goals).map(
+    modal.innerHTML = '<div class="scene" aria-hidden="true">' + logo + '</div><div class="scroll dialogbody welcome"><div class="introBody"><div class="welcomeBar">' + logo + '<label class="where">' + ic("MapPin", 17) + "<span></span>" + chevron + '<select aria-label="Город">' + cityList().map((c) => "<option " + (c === city ? "selected" : "") + ">" + esc(c) + "</option>").join("") + "</select></label>" + action("close", first ? "Пропустить" : "Отмена", "skip") + '</div><div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2>' + (first ? waves : "") + '</div><p id="goalHelp" aria-live="polite"></p><div class="interests" role="group" aria-labelledby="modalTitle" aria-describedby="goalHelp">' + Object.entries(goals).map(
       ([v, [n]]) => action(
         "setgoal:" + v,
         activities[v] + "<span>" + n + "</span><i>" + ic("Check", 16) + "</i>",
@@ -17642,7 +17701,6 @@ Suggested solution: ${env.workaround}`;
   function close() {
     if (modal.dataset.screen === "onboarding") {
       root.classList.remove("welcoming");
-      put("lakeIntro", true);
       const here = new URL(location.href);
       if (here.searchParams.has("onboarding")) {
         here.searchParams.delete("onboarding");
@@ -17783,7 +17841,7 @@ Suggested solution: ${env.workaround}`;
     dialog(
       "info",
       "О карте «тише»",
-      "<p>Ищите места по уровню шума, освещению и числу посетителей. Значки показывают тип места. Нажмите на группу с цифрой, чтобы приблизить карту.</p><h3>Откуда данные</h3><p>В карточках собраны рекомендации площадок, ответы опроса «тише» за ноябрь и декабрь 2026 года и оценки посетителей. Они описывают конкретный визит. Условия зависят от времени и зоны.</p><p>Волны и значок категории означают, что снимка пока нет. Нажмите на подпись фото, чтобы открыть снимок и узнать автора.</p>" + (config.downloads ? '<a class="source" href="downloads/tishe.zip" download>Скачать исходный код · ZIP</a><a class="source" href="downloads/tishe.html" download>Скачать автономную версию · HTML</a>' : "") + action("privacy", "Данные и конфиденциальность" + ic("ChevronRight", 18), "rowlink") + external(cart.attribution, "© OpenStreetMap contributors · ODbL") + external("https://openfreemap.org/", "OpenFreeMap") + external("https://openmaptiles.org/", "OpenMapTiles"),
+      "<p>Ищите места по уровню шума, освещению и числу посетителей. Значки показывают тип места. Нажмите на группу с цифрой, чтобы приблизить карту.</p><h3>Откуда данные</h3><p>В карточках собраны рекомендации площадок, ответы опроса «тише» за ноябрь и декабрь 2026 года и оценки посетителей. Они описывают конкретный визит. Условия зависят от времени и зоны.</p><p>Волны и значок категории означают, что снимка пока нет. Нажмите на подпись фото, чтобы открыть снимок и узнать автора.</p>" + (config.downloads ? '<a class="source" href="downloads/tishe.zip" download>Скачать исходный код · ZIP</a><a class="source" href="downloads/tishe.html" download>Скачать автономную версию · HTML</a>' : "") + action("replayIntro", "Пройти онбординг ещё раз" + ic("ChevronRight", 18), "rowlink") + action("privacy", "Данные и конфиденциальность" + ic("ChevronRight", 18), "rowlink") + external(cart.attribution, "© OpenStreetMap contributors · ODbL") + external("https://openfreemap.org/", "OpenFreeMap") + external("https://openmaptiles.org/", "OpenMapTiles"),
       submit("close", "Понятно")
     );
   }
@@ -17886,6 +17944,7 @@ Suggested solution: ${env.workaround}`;
         back();
         break;
       case "close":
+        finishIntro();
         close();
         break;
       case "size":
@@ -18029,6 +18088,10 @@ Suggested solution: ${env.workaround}`;
       case "goal":
         chooseGoal();
         break;
+      case "replayIntro":
+        if (personal) showProfile(false);
+        chooseGoal(true);
+        break;
       case "setgoal":
         intent = k === intent ? "" : k;
         refreshGoal();
@@ -18045,6 +18108,7 @@ Suggested solution: ${env.workaround}`;
         q.value = "";
         category = 0;
         showFav = false;
+        finishIntro();
         close();
         leavePlace(false);
         render(true);
@@ -18434,23 +18498,24 @@ Suggested solution: ${env.workaround}`;
     if (!cityList().includes(city)) city = "Москва";
     root.dataset.size = "mid";
     render(true);
-    const start = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("place");
-    if (find(start)) {
-      city = find(start).city;
+    const params = new URLSearchParams(location.search);
+    const start = find(tg?.initDataUnsafe?.start_param) || find(params.get("place"));
+    if (params.has("onboarding")) {
+      chooseGoal(true);
+    } else if (start) {
+      city = start.city;
       reset();
-      openPlace(start);
-    }
-    if (!start && new URLSearchParams(location.search).has("add")) {
+      openPlace(start.id);
+    } else if (params.has("add")) {
       surveyForm.open();
-    } else if (!start && config.downloads && new URLSearchParams(location.search).has("downloads")) {
+    } else if (config.downloads && params.has("downloads")) {
       dialog(
         "downloads",
         "Файлы «тише»",
         '<p>Сохраните копию приложения на устройстве.</p><a class="source" href="downloads/tishe.zip" download>Исходный код и инструкция · ZIP' + ic("Archive", 20) + '</a><p class="caption">Внутри находятся сервер, клиент, каталог мест и инструкция README.md по подключению Telegram.</p><a class="source" href="downloads/tishe.html" download>Автономная версия · HTML' + ic("Map", 20) + '</a><p class="caption">Откройте скачанный файл в современном браузере. Черновики сохраняются на устройстве.</p>',
         submit("close", "К карте")
       );
-    } else if (!start && (!read("lakeIntro", false) || new URLSearchParams(location.search).has("onboarding")))
-      chooseGoal(true);
+    } else if (!rememberIntro || read("lakeIntro", false) !== true) chooseGoal(true);
     $("#startup")?.remove();
     root.classList.remove("starting");
     if (cloud) followPlaces(syncCatalog, telegram ? tg : null);

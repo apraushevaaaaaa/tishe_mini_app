@@ -4314,7 +4314,7 @@ button {
 [data-theme='dark'] :is(.logo, .profile-logo, .introBrand) img {
   filter: brightness(0) invert(1);
 }
-[data-theme='dark'] .scene {
+[data-theme='dark'] [data-first='false'] .scene {
   background-image: none;
 }
 #root #finder #when .pill {
@@ -5024,6 +5024,60 @@ button {
 }
 #modal[data-screen='onboarding'] {
   height: var(--viewport, 100dvh);
+}
+#modal[data-screen='onboarding'][data-first='true'] .scene {
+  filter: none;
+}
+[data-theme='dark'] #modal[data-first='true'] .scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #15213ac9;
+}
+#modal[data-screen='onboarding'][data-first='true'] .introTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#modal .introTitle .profile-waves {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  height: 4.5rem;
+  z-index: auto;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, black 62%);
+}
+#modal[data-screen='onboarding'][data-first='true'] .introFoot {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  #modal[data-first='true'] .introTitle h2 {
+    font-size: 1.65rem;
+    white-space: normal;
+  }
+  #modal[data-first='true'] .introTitle .profile-waves {
+    height: 2rem;
+  }
+  #modal[data-first='true'] #goalHelp {
+    margin-block: 6px 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #modal[data-screen='onboarding'][data-first='true'] .introBody {
+    animation: introAppear 180ms ease-out;
+  }
+  #modal[data-screen='onboarding'][data-first='true'] .interest {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  }
+}
+@keyframes introAppear {
+  from {
+    opacity: 0.8;
+  }
 }
 #modal:not([data-screen='onboarding']) {
   max-height: calc(var(--viewport, 100dvh) - 24px - var(--top));

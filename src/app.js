@@ -238,6 +238,17 @@ const goals = {
 }
 let intent = '',
   destination = ''
+// Keep existing per-account flags. An unidentified WebView must never inherit
+// another visitor's shared "tg" flag or the standalone browser flag.
+const rememberIntro = telegram
+  ? /^[1-9]\d*$/.test(tg.initDataUnsafe?.user?.id)
+  : !tg?.platform || tg.platform === 'unknown'
+
+function finishIntro() {
+  if (modal.dataset.screen === 'onboarding' && modal.dataset.first === 'true' && rememberIntro)
+    put('lakeIntro', true)
+}
+
 function chooseGoal(first = false) {
   intent = goal
   destination = city
@@ -264,7 +275,9 @@ function chooseGoal(first = false) {
     '</select></label>' +
     action('close', first ? 'Пропустить' : 'Отмена', 'skip') +
     '</div>' +
-    '<div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2></div>' +
+    '<div class="introTitle"><h2 id="modalTitle" tabindex="-1" autofocus>куда сегодня<br> пойдём?</h2>' +
+    (first ? waves : '') +
+    '</div>' +
     '<p id="goalHelp" aria-live="polite"></p>' +
     '<div class="interests" role="group" aria-labelledby="modalTitle" aria-describedby="goalHelp">' +
     Object.entries(goals)
@@ -796,7 +809,6 @@ function dialog(id, title, body, foot = '') {
 function close() {
   if (modal.dataset.screen === 'onboarding') {
     root.classList.remove('welcoming')
-    put('lakeIntro', true)
     const here = new URL(location.href)
     if (here.searchParams.has('onboarding')) {
       here.searchParams.delete('onboarding')
@@ -998,6 +1010,7 @@ function info() {
       (config.downloads
         ? '<a class="source" href="downloads/tishe.zip" download>Скачать исходный код · ZIP</a><a class="source" href="downloads/tishe.html" download>Скачать автономную версию · HTML</a>'
         : '') +
+      action('replayIntro', 'Пройти онбординг ещё раз' + ic('ChevronRight', 18), 'rowlink') +
       action('privacy', 'Данные и конфиденциальность' + ic('ChevronRight', 18), 'rowlink') +
       external(cart.attribution, '© OpenStreetMap contributors · ODbL') +
       external('https://openfreemap.org/', 'OpenFreeMap') +
@@ -1106,6 +1119,7 @@ async function perform(cmd, b) {
       back()
       break
     case 'close':
+      finishIntro()
       close()
       break
     case 'size':
@@ -1266,6 +1280,10 @@ async function perform(cmd, b) {
     case 'goal':
       chooseGoal()
       break
+    case 'replayIntro':
+      if (personal) showProfile(false)
+      chooseGoal(true)
+      break
     case 'setgoal':
       intent = k === intent ? '' : k
       refreshGoal()
@@ -1282,6 +1300,7 @@ async function perform(cmd, b) {
       q.value = ''
       category = 0
       showFav = false
+      finishIntro()
       close()
       leavePlace(false)
       render(true)
@@ -1750,15 +1769,18 @@ async function init() {
   if (!cityList().includes(city)) city = 'Москва'
   root.dataset.size = 'mid'
   render(true)
-  const start = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('place')
-  if (find(start)) {
-    city = find(start).city
+  const params = new URLSearchParams(location.search)
+  // Only an actual destination can bypass first launch, not an arbitrary startapp tag.
+  const start = find(tg?.initDataUnsafe?.start_param) || find(params.get('place'))
+  if (params.has('onboarding')) {
+    chooseGoal(true)
+  } else if (start) {
+    city = start.city
     reset()
-    openPlace(start)
-  }
-  if (!start && new URLSearchParams(location.search).has('add')) {
+    openPlace(start.id)
+  } else if (params.has('add')) {
     surveyForm.open()
-  } else if (!start && config.downloads && new URLSearchParams(location.search).has('downloads')) {
+  } else if (config.downloads && params.has('downloads')) {
     dialog(
       'downloads',
       'Файлы «тише»',
@@ -1773,8 +1795,7 @@ async function init() {
         '<p class="caption">Откройте скачанный файл в современном браузере. Черновики сохраняются на устройстве.</p>',
       submit('close', 'К карте'),
     )
-  } else if (!start && (!read('lakeIntro', false) || new URLSearchParams(location.search).has('onboarding')))
-    chooseGoal(true)
+  } else if (!rememberIntro || read('lakeIntro', false) !== true) chooseGoal(true)
   $('#startup')?.remove()
   root.classList.remove('starting')
   if (cloud) followPlaces(syncCatalog, telegram ? tg : null)

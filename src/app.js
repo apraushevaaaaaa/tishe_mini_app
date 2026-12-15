@@ -1,3 +1,4 @@
+import { pagesCatalog } from './shared.js'
 import { surveyUI } from './survey.js'
 import { sensory, description, secondary, reports } from './environment.js'
 import { activities } from './activities.js'
@@ -27,7 +28,27 @@ const save = (key, data) => {
 const tg = window.Telegram?.WebApp,
   telegram = !!tg?.initData,
   standalone = !!window.OFFLINE
+const pages = standalone && location.hostname === 'apraushevaaaaaa.github.io'
+const keyboard =
+  pages &&
+  new URLSearchParams(location.search).get('via') === 'keyboard' &&
+  !!tg?.platform &&
+  tg.platform !== 'unknown' &&
+  typeof tg.sendData === 'function'
 const demo = { places: window.CATALOG }
+let lastFetch = 0
+async function refreshShared() {
+  if (Date.now() - lastFetch < 60000 || document.hidden || focusId || modal.open) return
+  lastFetch = Date.now()
+  try {
+    const next = pages ? { places: await pagesCatalog(window.CATALOG) } : await request('catalog')
+    if (focusId || modal.open || loading) return
+    loadCatalog(next)
+    updateList(false, true)
+  } catch {
+    /* Keep the last successfully loaded map until the next refresh. */
+  }
+}
 const token =
   saved('token', '') ||
   Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -618,7 +639,7 @@ function openPlace(id, recenter = true) {
     '<div class="destination">' +
     venueLinks(p) +
     '</div>' +
-    (!standalone
+    (!standalone || keyboard
       ? action('add:' + id, ic('MessageCircle', 19) + 'Дополнить сведения' + ic('ChevronRight', 18), 'rowlink')
       : '') +
     (config.photoUpload && !standalone && !p.personal
@@ -827,6 +848,9 @@ const surveyForm = surveyUI({
   read,
   put,
   offline: standalone,
+  github: () => keyboard || config.githubPlaces,
+  keyboardSend: keyboard ? (value) => tg.sendData(value) : null,
+  pages,
   request,
   uid,
   notice,
@@ -1489,7 +1513,20 @@ async function init() {
   theme()
   if (telegram) tg.onEvent('themeChanged', theme)
   else matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', theme)
+  if (pages) {
+    lastFetch = Date.now()
+    try {
+      demo.places = await pagesCatalog(window.CATALOG)
+    } catch {
+      notice('Не удалось обновить общую карту. Доступны исходные места.', 5000)
+    }
+  }
   loadCatalog(standalone ? demo : await request('catalog'))
+  if (pages || config.githubPlaces) {
+    document.addEventListener('visibilitychange', refreshShared)
+    window.addEventListener('online', refreshShared)
+    setInterval(refreshShared, 90000)
+  }
   if (!standalone) {
     const me = await request('me')
     for (const a of me.replies) if (a.id.startsWith('at_')) put('response' + a.place, a.answer)
@@ -1504,6 +1541,8 @@ async function init() {
     reset()
     openPlace(start)
   }
+  if (start && !find(start) && pages)
+    notice('Карточка пока недоступна. Обновите карту через несколько минут.', 5000)
   if (!start && new URLSearchParams(location.search).has('add')) {
     surveyForm.open()
   } else if (!start && config.downloads && new URLSearchParams(location.search).has('downloads')) {

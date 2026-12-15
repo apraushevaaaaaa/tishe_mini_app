@@ -4,7 +4,9 @@ Telegram Mini App для выбора комфортного места по ш�
 
 **[Открыть карту](https://apraushevaaaaaa.github.io/tishe_mini_app/)** · [Подключить Telegram и общую базу](DEPLOY.md) · [Сравнить экраны и посмотреть результаты проверок](review/REPORT.md)
 
-## Два варианта запуска
+## Варианты запуска
+
+**[Общая карта без аренды сервера](GITHUB_PLACES.md)** — GitHub Pages читает [places.json](https://github.com/apraushevaaaaaa/tishe_mini_app/blob/tishe-places/places.json). На включённом компьютере владельца poll.py принимает анкеты с клавиатуры Telegram, проверяет их и публикует только сведения о местах и сводные оценки. Боту нужны отдельные ключи на этом компьютере. При входе по обычной ссылке Pages доступен просмотр и черновик.
 
 - **GitHub Pages** публикует `docs/index.html`. В нём встроены каталог, локальная карта, шрифты, фото, стили и клиентский код. Работают поиск, фильтры, избранное и черновик анкеты. На этом домене нет общей записи и обработчика сообщений Telegram.
 - **Сервер** отдаёт `public/` и API с одного HTTPS-домена. Общие данные хранятся в SQLite. При входе через Telegram сервер проверяет подпись и срок действия initData. Для запуска с Docker, настройки кнопки и /start используйте [инструкцию](DEPLOY.md).
@@ -62,6 +64,7 @@ rm public/app.js.readable
 python3 -m unittest discover -s tests -v
 node tests/contrast.cjs
 node tests/pages.cjs
+node tests/shared.cjs
 node tests/photos.cjs
 node tests/survey.cjs
 node tests/app.cjs

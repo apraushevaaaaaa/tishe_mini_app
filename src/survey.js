@@ -34,6 +34,9 @@ export function surveyUI({
   read,
   put,
   offline,
+  github,
+  keyboardSend,
+  pages,
   request,
   uid,
   city,
@@ -41,6 +44,7 @@ export function surveyUI({
   photos,
   publish,
 }) {
+  const draftOnly = offline && !keyboardSend
   let d, step, viewer, target, attachment, activeKey
   const $ = (s) => modal.querySelector(s)
   const save = () => put(activeKey, { step, d })
@@ -285,7 +289,13 @@ export function surveyUI({
               uploadForm(d).split('<p class="formerror"')[0] +
               '</details>'
             : '') +
-          '<p class="context">Оценка и комментарий будут видны другим людям. Не указывайте личные данные.</p>'
+          (github()
+            ? '<p class="context">При публикации название, адрес, точка, категория и сводные оценки станут общедоступны и останутся в истории GitHub. Не указывайте личные данные.' +
+              (keyboardSend
+                ? ' Комментарий увидит только администратор. Подтверждение придёт в чат бота.'
+                : ' Комментарий будет виден в сервисе.') +
+              '</p>'
+            : '<p class="context">Оценка и комментарий будут видны другим людям. Не указывайте личные данные.</p>')
         : '')
     )
   }
@@ -303,18 +313,22 @@ export function surveyUI({
       'add',
       d.target ? 'Дополнить сведения' : 'Добавить место',
       progress +
-        (offline && step === 0
-          ? '<p class="offlineNote">На этом устройстве можно сохранить черновик. Для публикации нужен сервер «тише».</p>'
+        (draftOnly && step === 0
+          ? pages
+            ? '<p class="offlineNote">Здесь доступен черновик. Для публикации откройте анкету кнопкой клавиатуры бота после команды /add, если приём анкет подключён.</p>'
+            : '<p class="offlineNote">На этом устройстве можно сохранить черновик. Для публикации нужен сервер «тише».</p>'
           : '') +
         (step === 0 ? location() : question()) +
         '<p role="alert" class="formerror"></p>' +
-        (offline && step === 4
-          ? '<p class="offlineNote">Это автономная версия. Здесь можно заполнить черновик. Для публикации откройте серверную версию «тише».</p>'
+        (draftOnly && step === 4
+          ? pages
+            ? '<p class="offlineNote">Из этого окна анкета не отправляется. Для публикации используйте /add в подключённом боте.</p>'
+            : '<p class="offlineNote">Это автономная версия. Здесь можно заполнить черновик. Для публикации откройте серверную версию «тише».</p>'
           : '') +
         action('dropdraft', 'Очистить черновик', 'textbutton'),
       (step ? action('prevpage', 'Назад', 'soft previous') : '') +
         (step === 4
-          ? offline
+          ? draftOnly
             ? submit('survey:draft', 'Сохранить черновик')
             : submit('sendplace', 'Опубликовать')
           : submit('nextpage', 'Далее' + ic('ArrowRight', 18))),
@@ -408,9 +422,28 @@ export function surveyUI({
     }
   }
   async function finish() {
-    if (step !== 4 || !validate() || offline) return
+    if (step !== 4 || !validate() || draftOnly) return
     save()
     const payload = { ...d }
+    if (github()) payload.sharePublic = true
+    if (keyboardSend) {
+      const value = JSON.stringify(payload)
+      if (new TextEncoder().encode(value).length > 4096)
+        return error('Для отправки в Telegram сократите комментарий или адрес.')
+      // sendData closes a KeyboardButton Mini App. Only the bot can confirm publication.
+      try {
+        keyboardSend(value)
+        put(activeKey, null)
+        return dialog(
+          'waiting',
+          'Проверьте чат бота',
+          '<p>Публикация пока не подтверждена. Дождитесь сообщения от бота.</p>',
+          submit('close', 'Вернуться на карту'),
+        )
+      } catch {
+        return error('Не удалось отправить. Откройте анкету через /add в чате бота.')
+      }
+    }
     if ($('#photoFile')?.files.length) payload.photo = await readPhoto()
     try {
       const result = await request('report', payload)

@@ -2,6 +2,7 @@
 
 import bot
 import community
+import github_places
 import geocoder
 import survey
 import photos
@@ -55,6 +56,7 @@ def setup():
         CREATE TABLE IF NOT EXISTS submissions(owner TEXT,id TEXT,js TEXT,created INTEGER, status TEXT DEFAULT 'pending', PRIMARY KEY(owner,id));
         CREATE INDEX IF NOT EXISTS visit_due ON visits(status,due);""")
         community.setup(con, CAT, published(con))
+        github_places.setup(con)
 
 
 def init_user(raw, bot, now=None):
@@ -101,7 +103,9 @@ def telegram(method, data):
         json.dumps(data).encode(),
         {"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(r, timeout=8) as response:
+    with urllib.request.urlopen(
+        r, timeout=35 if method == "getUpdates" else 8
+    ) as response:
         result = json.load(response)
         if not result.get("ok"):
             raise ValueError
@@ -202,6 +206,7 @@ def api(c, owner, chat, path, method, payload, now):
             ids = {p["id"] for p in visible}
             return {
                 "places": visible,
+                "githubPlaces": PROD and github_places.enabled(),
                 "photos": {k: v for k, v in photos.published(c).items() if k in ids},
                 "photoUpload": photos.AVAILABLE,
                 "downloads": bool(DOWNLOADS and not PROD),
@@ -239,6 +244,9 @@ def api(c, owner, chat, path, method, payload, now):
         community.orphan_check(c, now)
         for table in ("photos", "observations", "submissions", "visits", "replies"):
             c.execute("DELETE FROM " + table + " WHERE owner=?", (owner,))
+        if PROD and github_places.enabled():
+            github_places.queue(c)
+            github_places.flush(c, CAT)
         return {"ok": True}
     check(method == "POST")
     d = payload
@@ -246,6 +254,8 @@ def api(c, owner, chat, path, method, payload, now):
     check(isinstance(ident, str) and re.fullmatch("[a-z0-9_-]{2,52}", ident))
     key = owner, ident
     if path == "report":
+        if PROD and github_places.enabled():
+            return github_places.submit(c, CAT, owner, d, now, published(c))
         return community.submit(c, owner, d, now, published(c))
     if path == "photo":
         return photos.submit(
@@ -532,6 +542,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.dispatch()
         except PermissionError:
             self.reply({"error": "Откройте мини-приложение заново из Telegram."}, 401)
+        except github_places.Unavailable:
+            self.reply(
+                {
+                    "error": "Нет подтверждения от GitHub. Проверьте карту позже или повторите отправку."
+                },
+                503,
+            )
         except community.Invalid as e:
             self.reply({"error": str(e)}, 400)
         except (KeyError, ValueError, TypeError, OverflowError):

@@ -15,3 +15,5 @@ public/telegram-setup.html
 !migrations/
 !migrations/**
 !geocoder.py
+
+!github_places.py

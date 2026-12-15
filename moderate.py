@@ -96,10 +96,20 @@ if __name__ == "__main__":
     args.add_parser("reject").add_argument("id")
     args.add_parser("feedback")
     a = parser.parse_args()
+    server.github_places.load_settings()
     server.setup()
     with contextlib.closing(server.db()) as c, c:
         if a.cmd in ("reports", "report-approve", "report-hide", "place-hide"):
             server.community.moderate(c, a.cmd, getattr(a, "id", None))
+            if a.cmd != "reports" and server.github_places.enabled():
+                server.github_places.queue(c)
+                try:
+                    server.github_places.flush(c, server.CAT)
+                except server.github_places.Unavailable as exc:
+                    raise SystemExit(
+                        "Локальная модерация сохранена. Проверьте синхронизацию. "
+                        + str(exc)
+                    )
         if a.cmd == "weekly":
             print(
                 c.execute(

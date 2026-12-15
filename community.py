@@ -112,7 +112,7 @@ def receipt(row):
     )
 
 
-def submit(c, owner, d, now, legacy):
+def submit(c, owner, d, now, legacy, share=False):
     check(
         set(d)
         <= {
@@ -135,12 +135,24 @@ def submit(c, owner, d, now, legacy):
     check(isinstance(d.get("id"), str) and re.fullmatch("[a-f0-9]{24}", d["id"]))
     if not c.in_transaction:
         c.execute("BEGIN IMMEDIATE")
+    if share:
+        fingerprint = hashlib.sha256(
+            json.dumps(d, sort_keys=True, allow_nan=False).encode()
+        ).hexdigest()
     previous = c.execute(
         """SELECT r.*,p.status FROM sensory_reports r JOIN places p ON r.place_id=p.id
              WHERE author_id=? AND request_key=?""",
         (owner, d["id"]),
     ).fetchone()
     if previous:
+        if share:
+            check(
+                c.execute(
+                    "SELECT 1 FROM github_reports WHERE report_id=? AND payload_hash=?",
+                    (previous["id"], fingerprint),
+                ).fetchone(),
+                "Создайте новую заявку.",
+            )
         return receipt(previous)
     check(
         c.execute(
@@ -190,6 +202,16 @@ def submit(c, owner, d, now, legacy):
         if found["status"] != "published":
             pending = True
         place = found["id"]
+        if share and found["source"] != "catalog":
+            check(
+                found["source"] == "community"
+                and c.execute(
+                    """SELECT 1 FROM sensory_reports r JOIN github_reports g ON g.report_id=r.id
+                WHERE r.place_id=?""",
+                    (place,),
+                ).fetchone(),
+                "Для этого места публикация в GitHub недоступна.",
+            )
         check(found["source"] != "legacy" or any(p["id"] == place for p in legacy))
         if (
             found["latitude"] is not None
@@ -230,6 +252,13 @@ def submit(c, owner, d, now, legacy):
         (owner, digest, now - 600000),
     ).fetchone()
     if recent:
+        if share:
+            check(
+                c.execute(
+                    "SELECT 1 FROM github_reports WHERE report_id=?", (recent["id"],)
+                ).fetchone(),
+                "Эта оценка уже есть в базе.",
+            )
         return receipt(recent)
     if c.execute(
         "SELECT 1 FROM sensory_reports WHERE place_id=? AND author_id=? AND created_at>?",
@@ -257,6 +286,13 @@ def submit(c, owner, d, now, legacy):
             int(not found),
         ),
     )
+    if share:
+        c.execute(
+            "INSERT INTO github_reports(report_id,payload_hash) SELECT id,? FROM sensory_reports WHERE author_id=? AND request_key=?",
+            (fingerprint, owner, d["id"]),
+        )
+        if not pending:
+            c.execute("UPDATE github_state SET dirty=1")
     if "photo" in d:
         check(type(d["photo"]) == dict)
         photos.submit(
@@ -303,10 +339,17 @@ def summary(rows):
     return report, traits
 
 
-def catalog(c, original):
+def catalog(c, original, export=False):
     grouped = defaultdict(list)
     for r in c.execute(
-        "SELECT * FROM sensory_reports WHERE moderation_status='published' ORDER BY created_at DESC"
+        "SELECT r.* FROM sensory_reports r LEFT JOIN github_reports g ON g.report_id=r.id "
+        "WHERE r.moderation_status='published' AND "
+        + (
+            "g.report_id IS NOT NULL "
+            if export
+            else "(g.report_id IS NULL OR g.confirmed=1) "
+        )
+        + "ORDER BY r.created_at DESC,r.id"
     ):
         grouped[r["place_id"]].append(r)
     places = {p["id"]: dict(p) for p in original}

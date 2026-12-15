@@ -5,6 +5,8 @@ services:
     environment:
       APP_MODE: telegram
       PORT: "3000"
+      TISHE_GITHUB_ENABLED: ${TISHE_GITHUB_ENABLED:-0}
+      TISHE_GITHUB_TOKEN: ${TISHE_GITHUB_TOKEN:-}
       TISHE_CADDY: "1"
       TISHE_DB: /data/tishe.db
       MINI_APP_URL: ${MINI_APP_URL:?Set your HTTPS URL in .env}

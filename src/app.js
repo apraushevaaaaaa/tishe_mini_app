@@ -1,4 +1,5 @@
-import { publishedCatalog, writeToSupabase, followPlaces } from './supabase.js'
+import { setupSheet } from './sheet.js'
+import { myAdditions, publishedCatalog, writeToSupabase, followPlaces } from './supabase.js'
 import { surveyUI } from './survey.js'
 import { sensory, description, secondary, reports } from './environment.js'
 import { activities } from './activities.js'
@@ -52,13 +53,19 @@ async function syncCatalog() {
     const prior = focusId && find(focusId)
     loadCatalog(next)
     if (focusId && !find(focusId)) leavePlace(false)
-    if (focusId && prior && JSON.stringify(prior) !== JSON.stringify(find(focusId)) && !modal.open) {
-      const offset = $('.detailbody').scrollTop
-      openPlace(focusId, false)
-      $('.detailbody').scrollTop = offset
+    if (focusId && prior && JSON.stringify(prior) !== JSON.stringify(find(focusId))) {
+      if (modal.open) pendingDetail = true
+      else {
+        const offset = $('.detailbody').scrollTop
+        openPlace(focusId, false)
+        $('.detailbody').scrollTop = offset
+      }
     }
     updateList(false, true)
     if (modal.dataset.screen === 'onboarding' && modal.open) refreshGoal()
+    if (personal && !modal.open) {
+      profile.querySelector('.savedHero b').textContent = String(fav.filter(find).length)
+    }
   } catch {
     /* A transient outage must not replace the live list with an empty map. */
   } finally {
@@ -90,7 +97,9 @@ let pref = read('settings', {}),
   sort = 'best'
 delete filters.same
 if (['Тихая или не отмечена', 'Не отмечена'].includes(filters.music)) delete filters.music
-let focusId = '',
+let pendingDetail = false,
+  previousView = 'mid',
+  focusId = '',
   current = [],
   lastY = 0,
   myPos,
@@ -180,8 +189,13 @@ function adaptTG() {
         'max(env(safe-area-inset-' + side + ', 0px), ' + inset + 'px)',
       )
     }
-    if (tg.viewportStableHeight > 0) root.style.height = tg.viewportStableHeight + 'px'
+    const h = tg.viewportStableHeight || innerHeight
+    const visual = window.visualViewport
+    const height = visual?.scale === 1 ? Math.min(h, visual.height) : h
+    root.style.height = height + 'px'
+    document.documentElement.style.setProperty('--viewport', height + 'px')
   }
+  window.visualViewport?.addEventListener('resize', viewport)
   tg.onEvent('viewportChanged', viewport)
   tg.onEvent('safeAreaChanged', viewport)
   tg.onEvent('contentSafeAreaChanged', viewport)
@@ -189,20 +203,38 @@ function adaptTG() {
 }
 function tgBack() {
   if (telegram && tg.isVersionAtLeast('6.1'))
-    modal.open || focusId || showFav || view === 'full' ? tg.BackButton.show() : tg.BackButton.hide()
+    modal.open || personal || focusId || showFav || view === 'full'
+      ? tg.BackButton.show()
+      : tg.BackButton.hide()
 }
 const cart = setupMap(openPlace, (tap) => {
+  if (personal) return
   if (tap && focusId) leavePlace()
   else if (!focusId && mobile() && view !== 'mini') setHeight('mini')
   q.blur()
 })
 const goals = {
-  talk: ['Спокойно поговорить', 'MessageCircle', 'Тихие кафе, где во время визита было мало людей.', 'Поговорить'],
+  talk: [
+    'Спокойно поговорить',
+    'MessageCircle',
+    'Тихие кафе, где во время визита было мало людей.',
+    'Поговорить',
+  ],
   eat: ['Поесть или выпить кофе', 'Coffee', 'Кафе, пекарни и рестораны с отзывами об обстановке.', 'Поесть'],
   walk: ['Погулять', 'Trees', 'Улицы и парки. Для «Царицына» есть схема прогулки.', 'Прогулка'],
   art: ['Сходить в музей', 'Landmark', 'Музеи и культурные центры с советами для визита.', 'В музей'],
-  study: ['Почитать или поработать', 'BookOpen', 'Кафе и библиотеки, где было тихо и немноголюдно.', 'Поработать'],
-  rest: ['Отдохнуть от шума', 'Headphones', 'Места с тихой зоной или отдельной комнатой для отдыха.', 'Отдохнуть'],
+  study: [
+    'Почитать или поработать',
+    'BookOpen',
+    'Кафе и библиотеки, где было тихо и немноголюдно.',
+    'Поработать',
+  ],
+  rest: [
+    'Отдохнуть от шума',
+    'Headphones',
+    'Места с тихой зоной или отдельной комнатой для отдыха.',
+    'Отдохнуть',
+  ],
 }
 let intent = '',
   destination = ''
@@ -314,7 +346,10 @@ function passes(p, f = filters, g = goal) {
     return false
   if (g === 'talk' && !(cat(p) === 1 && p.noise === 0 && p.crowd === 'Мало людей' && p.music !== 'Громкая'))
     return false
-  if (g === 'study' && !(p.noise === 0 && [1, 3].includes(cat(p)) && ['Мало людей', 'Умеренно'].includes(p.crowd)))
+  if (
+    g === 'study' &&
+    !(p.noise === 0 && [1, 3].includes(cat(p)) && ['Мало людей', 'Умеренно'].includes(p.crowd))
+  )
     return false
   if (g === 'rest' && !p.quiet) return false
   if (g === 'art' && cat(p) !== 2) return false
@@ -334,7 +369,11 @@ function passes(p, f = filters, g = goal) {
     const wanted = f.light === 'Естественное' ? 'днев' : f.light.toLowerCase().slice(0, 4)
     if (
       visitorLight
-        ? !p.consistentLight.includes(f.light === 'Дневное' ? 'Естественное' : f.light)
+        ? !p.consistentLight.some(
+            (x) =>
+              x === (f.light === 'Дневное' ? 'Естественное' : f.light) ||
+              (f.light === 'Умеренное' && x === 'Умеренное искусственное'),
+          )
         : !p.light?.toLowerCase().includes(wanted)
     )
       return false
@@ -352,7 +391,10 @@ function results(f = filters, g = goal) {
   const query = textMatch(q.value)
   let a = places.filter((p) => {
     if (showFav)
-      return fav.includes(p.id) && (!query || textMatch(p.name + p.addr + p.area + p.city).includes(query))
+      return (
+        (collection?.mine ? additions : fav).includes(p.id) &&
+        (!query || textMatch(p.name + p.addr + p.area + p.city).includes(query))
+      )
     if (p.personal || p.city !== city || (category && cat(p) !== category) || !passes(p, f, g)) return false
     return (
       !query ||
@@ -386,8 +428,12 @@ function heart(p) {
 }
 function card(p) {
   const d = distance(p)
-  const extra = showFav && p.city !== city ? p.city : p.area
-  const level = p.source ? p.feature : p.noiseLabel || noiseNames[p.noise]
+  const extra = showFav && p.city !== city ? p.city : p.area || p.city
+  const level = p.source
+    ? p.feature
+    : p.noiseLabel?.includes(' · ')
+      ? 'Оценки различаются'
+      : p.noiseLabel || noiseNames[p.noise]
 
   return (
     '<article class="card" data-place="' +
@@ -411,7 +457,10 @@ function card(p) {
     esc(level) +
     '</span>' +
     (!p.source && p.crowd !== 'Нет данных'
-      ? '<span class="crowd">' + ic('UsersRound', 15) + esc(p.crowd) + '</span>'
+      ? '<span class="crowd">' +
+        ic('UsersRound', 15) +
+        esc(p.crowd.includes(' · ') ? 'По-разному' : p.crowd) +
+        '</span>'
       : '') +
     '</span>' +
     '<span class="last">' +
@@ -478,9 +527,19 @@ function drawHead() {
     iconBtn('geo', 'Моё местоположение', 'Navigation', 22, 'tool geo') +
     iconBtn('fit', 'Все результаты на карте', 'Maximize', 20, 'tool fit')
   $('#foot').innerHTML =
-    action('maptab', ic('Map', 23) + 'Карта', 'navitem' + (showFav ? '' : ' current')) +
+    action(
+      'maptab',
+      ic('Map', 23) + 'Карта',
+      'navitem' + (personal ? '' : ' current'),
+      personal ? '' : 'aria-current="page"',
+    ) +
     action('add', ic('CirclePlus', 24) + 'Добавить место', 'navitem') +
-    action('profile', ic('UserRound', 23) + 'Моё', 'navitem' + (showFav ? ' current' : ''))
+    action(
+      'profile',
+      ic('UserRound', 23) + 'Моё',
+      'navitem' + (personal ? ' current' : ''),
+      personal ? 'aria-current="page"' : '',
+    )
   panel.classList.toggle('favmode', showFav)
 }
 function updateList(fit = false, keep = false) {
@@ -489,7 +548,9 @@ function updateList(fit = false, keep = false) {
   current = list
   $('#clear').hidden = !q.value
   const heading = showFav
-    ? 'Избранное'
+    ? collection?.mine
+      ? 'Мои добавления'
+      : 'Избранное'
     : q.value
       ? 'Результаты'
       : goal || category || Object.keys(filters).length
@@ -513,12 +574,15 @@ function updateList(fit = false, keep = false) {
     (list.length
       ? list.map(card).join('')
       : '<div class="empty">' +
-        ic(showFav ? 'Heart' : 'Search', 32) +
+        waves +
+        ic(showFav ? (collection?.mine ? 'MapPin' : 'Heart') : 'Search', 32) +
         '<h2>' +
         (showFav ? 'Здесь пока пусто' : 'Мест с такими условиями пока нет') +
         '</h2><p>' +
         (showFav
-          ? 'Нажмите на сердечко в карточке места, чтобы вернуться к нему позже.'
+          ? collection?.mine
+            ? 'Здесь будут места, которые вы добавите на карту.'
+            : 'Нажмите на сердечко в карточке места, чтобы вернуться к нему позже.'
           : 'Попробуйте другой район или менее строгие фильтры.') +
         '</p>' +
         action('reset', showFav ? 'Все места' : 'Сбросить условия', 'soft') +
@@ -535,14 +599,20 @@ function render(fit = false, keep = false) {
   tgBack()
 }
 function setHeight(h) {
-  if (h !== 'full') $('#results').scrollTop = 0
+  if (h !== 'full' && view !== h) $('#results').scrollTop = 0
   $('#handle').setAttribute('aria-expanded', String(h === 'full'))
+  $('#handle').setAttribute(
+    'aria-label',
+    h === 'full' ? 'Свернуть список' : h === 'mini' ? 'Увеличить список' : 'Раскрыть список',
+  )
   view = h
   root.dataset.size = h
   requestAnimationFrame(() => cart.refresh())
   tgBack()
 }
 function reset() {
+  collection = null
+  if (personal) showProfile(false)
   q.value = ''
   showFav = false
   filters = {}
@@ -554,6 +624,7 @@ function reset() {
   setHeight('mid')
 }
 function leavePlace(redraw = true) {
+  const wasOpen = !!focusId
   focusId = ''
   $('#detail').hidden = true
   $('#detail').innerHTML = ''
@@ -568,7 +639,10 @@ function leavePlace(redraw = true) {
       cart.map._prior = null
     }
   }
-  if (mobile()) setHeight('mid')
+  if (mobile() && wasOpen) {
+    setHeight(previousView)
+    if (redraw) $('#results').scrollTop = lastY
+  }
   tgBack()
 }
 function external(url, label) {
@@ -611,14 +685,23 @@ function guideLinks(p) {
     '</section>'
   )
 }
+const reviewsObserver = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const btn = target.nextElementSibling
+    if (btn && btn.getAttribute('aria-expanded') === 'false')
+      btn.hidden = target.scrollHeight <= target.clientHeight + 1
+  }
+})
 function openPlace(id, recenter = true) {
   const p = find(id)
   if (!p) return
   clearTimeout(typing)
   if (!focusId) {
+    previousView = view
     lastY = $('#results').scrollTop
     cart.map._prior = { center: cart.map.getCenter(), zoom: cart.map.getZoom() }
   }
+  pendingDetail = false
   focusId = id
   panel.classList.add('inspecting')
   root.classList.add('openplace')
@@ -655,28 +738,21 @@ function openPlace(id, recenter = true) {
     esc(p.addr) +
     '</p>' +
     sensory(p) +
-    (guide
-      ? action('guide', ic('BookOpen', 18) + 'Подготовиться к визиту' + ic('ChevronDown', 17), 'jumpGuide')
-      : '') +
     description(p) +
-    secondary(p) +
     reports(p) +
+    secondary(p) +
     (guide ? guideLinks(p) : '') +
     '<div class="destination">' +
     venueLinks(p) +
     '</div>' +
-    (!standalone || canPost
-      ? action('add:' + id, ic('MessageCircle', 19) + 'Дополнить сведения' + ic('ChevronRight', 18), 'rowlink')
-      : '') +
+    action(
+      'add:' + id,
+      ic('MessageCircle', 19) + 'Оставить отзыв' + ic('ChevronRight', 18),
+      'rowlink reviewAction',
+    ) +
     (config.photoUpload && !standalone && !p.personal
       ? action('upload:' + id, ic('Image', 19) + 'Добавить фото' + ic('ChevronRight', 18), 'rowlink')
       : '') +
-    action(
-      'feedback:at_' + id,
-      ic('MessageCircle', 18) +
-        (read('response' + id, 0) ? 'Ответ сохранён' : 'Уже были здесь? Оценить информацию'),
-      'bottomlink',
-    ) +
     '</div></div><div class="detailfoot">' +
     (p.point
       ? action('route:' + id, ic('Navigation', 20) + 'Маршрут', 'primary')
@@ -691,6 +767,9 @@ function openPlace(id, recenter = true) {
     })
   }
   const scroll = $('.detailbody')
+  reviewsObserver.disconnect()
+  for (const text of scroll.querySelectorAll('.verbatim')) reviewsObserver.observe(text)
+  if (recenter) $('.detailbar button').focus({ preventScroll: true })
   scroll.onscroll = () => detail.classList.toggle('scrolled', scroll.scrollTop > 90)
   detail.classList.remove('scrolled')
   tgBack()
@@ -729,14 +808,26 @@ function close() {
   if (modal.dataset.screen === 'add') surveyForm.release()
   modal.dataset.screen = ''
   modal.close()
+  if (pendingDetail && focusId) {
+    const y = $('.detailbody').scrollTop
+    openPlace(focusId, false)
+    $('.detailbody').scrollTop = y
+  }
+  if (personal) {
+    const focus = profile.querySelector(':focus')?.dataset.do
+    profileContent()
+    if (focus) profile.querySelector('[data-do="' + focus + '"]')?.focus({ preventScroll: true })
+  }
   tgBack()
 }
 function back() {
   if (loading) return
   if (modal.open && modal.dataset.screen === 'add' && surveyForm.canBack) surveyForm.prev()
   else if (modal.open) close()
+  else if (personal) showProfile(false)
   else if (focusId) leavePlace()
   else if (showFav) {
+    if (restoreCollection()) return
     showFav = false
     render(true)
   } else setHeight('mid')
@@ -846,7 +937,12 @@ function feedback(id) {
 function share(id) {
   const p = find(id)
   let url = p.point
-    ? 'https://www.openstreetmap.org/?mlat=' + p.point[0] + '&mlon=' + p.point[1] + '#map=17/' + p.point.join('/')
+    ? 'https://www.openstreetmap.org/?mlat=' +
+      p.point[0] +
+      '&mlon=' +
+      p.point[1] +
+      '#map=17/' +
+      p.point.join('/')
     : ''
   if (config.bot && !p.personal) url = 'https://t.me/' + config.bot + '?startapp=' + p.id
   const text = '«' + p.name + '» · ' + p.city + '\n' + p.addr + '\n' + url
@@ -890,6 +986,7 @@ const surveyForm = surveyUI({
     if (!p) throw Error('Не удалось получить карточку. Обновите карту.')
     city = p.city
     reset()
+    if (result.created) additions = null
     if (p.point) cart.fit([p])
   },
 })
@@ -949,12 +1046,26 @@ function geo() {
 async function perform(cmd, b) {
   const [a, k, i] = cmd.split(':')
   switch (a) {
+    case 'readreview': {
+      const open = b.getAttribute('aria-expanded') !== 'true'
+      b.setAttribute('aria-expanded', String(open))
+      b.previousElementSibling.classList.toggle('whole', open)
+      b.textContent = open ? 'Свернуть' : 'Читать полностью'
+      if (!open) b.previousElementSibling.scrollIntoView({ block: 'nearest' })
+      break
+    }
     case 'onmap':
       if (mobile()) setHeight(view === 'full' ? 'mid' : 'full')
       cart.refresh()
       if (find(focusId)?.point) cart.fit([find(focusId)])
       break
     case 'maptab':
+      if (personal) {
+        showProfile(false)
+        restoreCollection()
+        break
+      }
+      if (restoreCollection()) break
       if (showFav) {
         showFav = false
         q.value = ''
@@ -963,25 +1074,29 @@ async function perform(cmd, b) {
       } else if (mobile()) setHeight(view === 'mini' ? 'mid' : 'mini')
       else cart.fit(current, true)
       break
-    case 'profile': {
-      const nav = (cmd, icon, text, sub = '') =>
-        action(
-          cmd,
-          ic(icon, 21) + '<span>' + text + '</span><small>' + esc(sub) + '</small>' + ic('ChevronRight', 18),
-          'rowlink',
-        )
+    case 'profile':
+      if (personal) profile.scrollTop = 0
+      else {
+        restoreCollection()
+        showProfile(true)
+      }
+      break
+    case 'appearance':
       dialog(
-        'profile',
-        'моё',
-        nav('favsnew', 'Heart', 'Избранное', String(fav.filter(find).length)) +
-          nav('city', 'MapPin', 'Город', city) +
-          nav('goal', 'MessageCircle', 'Цель визита', goal ? goals[goal][3] : 'Любая') +
-          nav('layers', 'Layers', 'Вид карты и фото') +
-          nav('privacy', 'Settings2', 'Конфиденциальность') +
-          nav('info', 'Info', 'О сервисе'),
+        'appearance',
+        'Оформление',
+        Object.entries(themes)
+          .map(([v, [label, icon]]) => option('theme:' + v, label, v === appearance, '', icon))
+          .join(''),
       )
       break
-    }
+    case 'theme':
+      appearance = k
+      put('appearance', k)
+      theme()
+      close()
+      profile.querySelector('[data-do="appearance"]').focus({ preventScroll: true })
+      break
     case 'home':
     case 'reset':
       close()
@@ -995,7 +1110,15 @@ async function perform(cmd, b) {
       break
     case 'size':
       setHeight(
-        focusId ? (view === 'full' ? 'mid' : 'full') : view === 'full' ? 'mini' : view === 'mini' ? 'mid' : 'full',
+        focusId
+          ? view === 'full'
+            ? 'mid'
+            : 'full'
+          : view === 'full'
+            ? 'mini'
+            : view === 'mini'
+              ? 'mid'
+              : 'full',
       )
       break
     case 'city':
@@ -1031,11 +1154,22 @@ async function perform(cmd, b) {
       notice(had ? 'Убрано из избранного' : 'Сохранено в избранном', 1600)
       break
     }
+    case 'mine':
     case 'favsnew':
     case 'favs':
       close()
       leavePlace(false)
-      showFav = a === 'favsnew' || !showFav
+      if (restoreCollection()) break
+      if (personal) showProfile(false)
+      collection = {
+        mine: a === 'mine',
+        view,
+        center: cart.map.getCenter(),
+        zoom: cart.map.getZoom(),
+        query: q.value,
+        y: $('#results').scrollTop,
+      }
+      showFav = true
       q.value = ''
       render(true)
       setHeight(showFav ? 'full' : 'mid')
@@ -1065,6 +1199,7 @@ async function perform(cmd, b) {
       if (modal.open) close()
       leavePlace(false)
       showFav = false
+      collection = null
       category = Number(k)
       if (
         !category ||
@@ -1074,14 +1209,6 @@ async function perform(cmd, b) {
       render(true)
       setHeight('mid')
       break
-    case 'guide': {
-      if (mobile()) setHeight('full')
-      const target = $('.visit-guide')
-      const pane = $('.detailbody')
-      pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 70
-      $('#guideTitle').focus({ preventScroll: true })
-      break
-    }
     case 'filters':
       filterDialog()
       break
@@ -1148,6 +1275,8 @@ async function perform(cmd, b) {
       if (city !== destination || empty) {
         filters = {}
       }
+      collection = null
+      if (personal) showProfile(false)
       city = destination
       goal = empty ? '' : intent
       q.value = ''
@@ -1163,6 +1292,7 @@ async function perform(cmd, b) {
       openPlace(k)
       break
     case 'feedback':
+      surveyForm.release()
       feedback(k)
       break
     case 'later':
@@ -1218,7 +1348,12 @@ async function perform(cmd, b) {
     }
     case 'upload':
       if (config.photoUpload && !standalone) {
-        dialog('upload', 'Добавить фото', uploadForm(find(k)), submit('sendphoto:' + k, 'Отправить на проверку'))
+        dialog(
+          'upload',
+          'Добавить фото',
+          uploadForm(find(k)),
+          submit('sendphoto:' + k, 'Отправить на проверку'),
+        )
         $('#photoFile').onchange = (e) => {
           $('#fileName').textContent = e.target.files[0]?.name || ''
         }
@@ -1341,7 +1476,14 @@ async function perform(cmd, b) {
 }
 document.addEventListener('click', async (e) => {
   const link = e.target.closest('.visit-guide a, .photoCredit a, .destination a, a.formLink')
-  if (link && telegram && link.protocol === 'https:' && tg.isVersionAtLeast('6.1') && !e.metaKey && !e.ctrlKey) {
+  if (
+    link &&
+    telegram &&
+    link.protocol === 'https:' &&
+    tg.isVersionAtLeast('6.1') &&
+    !e.metaKey &&
+    !e.ctrlKey
+  ) {
     try {
       tg.openLink(link.href)
       e.preventDefault()
@@ -1360,7 +1502,10 @@ document.addEventListener('click', async (e) => {
   try {
     await perform(cmd, b)
   } catch (err) {
-    if (err.name === 'AbortError') return
+    if (err.name === 'AbortError') {
+      notice('Нет ответа сервера. Повторите попытку.')
+      return
+    }
     const p = modal.querySelector('.formerror') || document.createElement('p')
     p.className = 'formerror'
     p.textContent = err.message
@@ -1427,124 +1572,168 @@ $('#results').addEventListener('pointerover', (e) => {
   if (e.pointerType === 'mouse') cart.highlight(e.target.closest('.card')?.dataset.place)
 })
 $('#results').addEventListener('pointerleave', () => cart.highlight(''))
-// Take ownership only when a gesture begins at a sheet boundary.
-// Native scrolling takes over for gestures that start inside a scrolled list.
-let gesture
-panel.addEventListener(
-  'touchstart',
-  (e) => {
-    gesture = null
-    if (!mobile() || focusId || e.touches.length !== 1 || !e.target.closest('#results,#result-head,#finder'))
-      return
-    const t = e.touches[0]
-    gesture = { x: t.clientX, y: t.clientY, view, atTop: $('#results').scrollTop <= 0, mode: '' }
-  },
-  { passive: true },
-)
-panel.addEventListener(
-  'touchmove',
-  (e) => {
-    const g = gesture
-    if (!g || e.touches.length !== 1) {
-      gesture = null
-      return
-    }
-    const t = e.touches[0],
-      dy = g.y - t.clientY
-    if (!g.mode) {
-      if (Math.abs(dy) < 5) return
-      if (Math.abs(t.clientX - g.x) > Math.abs(dy) || !g.atTop || (g.view === 'full' && dy > 0) || !e.cancelable) {
-        gesture = null
-        return
-      }
-      g.mode = dy > 0 ? 'up' : 'down'
-    }
-    if (e.cancelable) e.preventDefault()
-    if (g.mode === 'up' && dy > 12) {
-      if (view !== 'full') setHeight('full')
-      $('#results').scrollTop = Math.max(0, dy - 0.42 * innerHeight)
-    } else if (g.mode === 'down' && dy < -32) {
-      setHeight(g.view === 'full' && -dy < innerHeight * 0.42 ? 'mid' : 'mini')
-    }
-  },
-  { passive: false },
-)
-for (const type of ['touchcancel', 'touchend'])
-  panel.addEventListener(
-    type,
-    () => {
-      gesture = null
-    },
-    { passive: true },
-  )
-$('#results').addEventListener(
-  'wheel',
-  (e) => {
-    if (!mobile() || focusId || e.ctrlKey || $('#results').scrollTop > 0) return
-    if (view === 'mid' && e.deltaY > 0) {
-      e.preventDefault()
-      setHeight('full')
-    } else if (e.deltaY < 0 && view === 'full') {
-      e.preventDefault()
-      setHeight('mid')
-    }
-  },
-  { passive: false },
-)
-let y0,
-  base,
-  dragging = false,
-  ignoreTap = 0
-const handle = $('#handle')
-handle.onpointerdown = (e) => {
-  y0 = e.clientY
-  base = panel.offsetHeight
-  dragging = true
-  handle.setPointerCapture(e.pointerId)
-}
-handle.onpointermove = (e) => {
-  if (!dragging) return
-  let diff = y0 - e.clientY
-  if (Math.abs(diff) > 6) {
-    ignoreTap = Date.now()
-    root.style.setProperty('--sheet', Math.max(104, Math.min(innerHeight - 64, base + diff)) + 'px')
-  }
-}
-handle.onpointerup = handle.onpointercancel = (e) => {
-  if (!dragging) return
-  dragging = false
-  root.style.removeProperty('--sheet')
-  if (Math.abs(y0 - e.clientY) > 16) {
-    ignoreTap = Date.now()
-    setHeight(
-      y0 > e.clientY
-        ? view === 'mini' && y0 - e.clientY < innerHeight * 0.45
-          ? 'mid'
-          : 'full'
-        : view === 'full' && e.clientY - y0 < innerHeight * 0.45
-          ? 'mid'
-          : 'mini',
-    )
-  }
-}
-handle.addEventListener('click', (e) => {
-  if (Date.now() - ignoreTap < 350) e.stopPropagation()
-})
-async function init() {
-  function theme() {
-    const dark = telegram ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    const color = dark ? '#202632' : '#ffffff'
-    $('meta[name=theme-color]').content = color
-    if (telegram && tg.isVersionAtLeast('6.1')) {
-      tg.setHeaderColor(color)
+const themes = { light: ['Светлая', 'Sun'], dark: ['Тёмная', 'Moon'], system: ['Системная', 'Smartphone'] }
+let appearance = read('appearance', 'system')
+if (!Object.hasOwn(themes, appearance)) appearance = 'system'
+const device = matchMedia('(prefers-color-scheme: dark)')
+function theme() {
+  const dark =
+    appearance === 'system' ? (telegram ? tg.colorScheme === 'dark' : device.matches) : appearance === 'dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  const color = dark ? '#202632' : '#ffffff'
+  $('meta[name=theme-color]').content = color
+  if (telegram) {
+    if (tg.isVersionAtLeast('6.1')) {
+      tg.setHeaderColor(tg.isVersionAtLeast('6.9') ? color : 'bg_color')
       tg.setBackgroundColor(color)
     }
+    if (tg.isVersionAtLeast('7.10')) tg.setBottomBarColor?.(color)
   }
+  cart.refresh()
+}
+const profile = $('#profile')
+let personal = false,
+  additions = null,
+  collection = null,
+  profileOffset = 0
+const waves =
+  '<svg aria-hidden="true" class="profile-waves" viewBox="0 0 360 160" preserveAspectRatio="none">' +
+  Array.from(
+    { length: 8 },
+    (_, n) =>
+      '<path d="M-20 ' +
+      (152 + n * 8) +
+      ' C100 ' +
+      (88 + n * 12) +
+      ' 158 ' +
+      (210 + n * 4) +
+      ' 248 ' +
+      (83 + n * 10) +
+      ' S366 ' +
+      (6 + n * 14) +
+      ' 400 ' +
+      (42 + n * 15) +
+      '"/>',
+  ).join('') +
+  '</svg>'
+function profileContent() {
+  const name = tg?.initDataUnsafe?.user?.first_name?.trim()
+  const nav = (cmd, icon, label, value = '') =>
+    action(
+      cmd,
+      ic(icon, 21) +
+        '<span>' +
+        label +
+        '</span>' +
+        (value ? '<small>' + esc(value) + '</small>' : '') +
+        ic('ChevronRight', 18),
+      'setting',
+    )
+  const compact = (cmd, icon, label, value) =>
+    action(
+      cmd,
+      ic(icon, 24) + ic('ChevronRight', 18) + '<span>' + label + '</span><b>' + esc(value) + '</b>',
+      'shortcut',
+    )
+  profile.innerHTML =
+    '<div class="profile-content"><div class="profile-logo"><img src="' +
+    (window.LOGO || 'icon.svg') +
+    '" alt="">тише</div>' +
+    '<h1 id="hello" tabindex="-1">Привет' +
+    (name ? ', ' + esc(name) : '') +
+    '!</h1><p>Твоё пространство для спокойствия</p>' +
+    action(
+      'favsnew',
+      waves +
+        '<span>' +
+        ic('Heart', 24) +
+        'Любимые места' +
+        ic('ChevronRight', 20) +
+        '</span><b>' +
+        fav.filter(find).length +
+        '</b><small>Все сохранённые места</small>',
+      'savedHero',
+    ) +
+    '<div class="shortcuts">' +
+    (additions ? compact('mine', 'MapPin', 'Мои добавления', String(additions.length)) : '') +
+    compact('goal', goal ? goals[goal][1] : 'Compass', 'Цель визита', goal ? goals[goal][0] : 'Выбрать') +
+    '</div>' +
+    '<h2>Настройки</h2><div class="settings">' +
+    nav('city', 'MapPin', 'Город', city) +
+    nav('appearance', themes[appearance][1], 'Оформление', themes[appearance][0]) +
+    nav('layers', 'Layers', 'Вид карты и фото', low ? 'Меньше подписей' : 'Подробная') +
+    nav('privacy', 'ShieldCheck', 'Конфиденциальность') +
+    nav('info', 'Info', 'О сервисе') +
+    '</div></div>'
+}
+let profileRequest = 0
+function showProfile(show) {
+  if (show) {
+    clearTimeout(typing)
+    profileOffset = $('#results').scrollTop
+  }
+  personal = show
+  profile.hidden = !show
+  root.classList.toggle('personal', show)
+  for (const node of [
+    $('#stage'),
+    $('#brandrow'),
+    $('#finder'),
+    $('#results'),
+    $('#result-head'),
+    $('#handle'),
+  ])
+    node.inert = show
+  if (!show) $('#results').scrollTop = profileOffset
+  const serial = ++profileRequest
+  if (show) {
+    profileContent()
+    profile.scrollTop = 0
+    $('#hello').focus({ preventScroll: true })
+    if (canPost)
+      myAdditions(tg.initData)
+        .then((ids) => {
+          if (serial !== profileRequest) return
+          additions = ids
+          const prior = profile.querySelector(':focus')?.dataset.do
+          profileContent()
+          if (prior) profile.querySelector('[data-do="' + prior + '"]')?.focus({ preventScroll: true })
+        })
+        .catch(() => {
+          if (serial === profileRequest) {
+            additions = null
+            profileContent()
+          }
+        })
+  }
+  drawHead()
+  tgBack()
+}
+function restoreCollection() {
+  if (!collection) return false
+  const prev = collection
+  collection = null
+  showFav = false
+  q.value = prev.query
+  setHeight(prev.view)
+  render()
+  cart.map.setView(prev.center, prev.zoom, { animate: false })
+  $('#results').scrollTop = prev.y
+  return true
+}
+
+setupSheet(
+  root,
+  panel,
+  () => mobile() && !personal && !focusId,
+  () => view,
+  setHeight,
+)
+async function init() {
   adaptTG()
   theme()
   if (telegram) tg.onEvent('themeChanged', theme)
-  else matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', theme)
+  device.addEventListener?.('change', theme)
   if (cloud) {
     try {
       loadCatalog(await publishedCatalog())
@@ -1586,9 +1775,11 @@ async function init() {
     )
   } else if (!start && (!read('lakeIntro', false) || new URLSearchParams(location.search).has('onboarding')))
     chooseGoal(true)
+  $('#startup')?.remove()
   root.classList.remove('starting')
-  if (cloud) followPlaces(syncCatalog)
+  if (cloud) followPlaces(syncCatalog, telegram ? tg : null)
   window.addEventListener('online', () => cart.refresh())
+
   let wide = !mobile()
   window.addEventListener('resize', () => {
     if (wide === mobile()) {

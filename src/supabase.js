@@ -88,7 +88,7 @@ export async function writeToSupabase(initData, payload, forget = false) {
   return result
 }
 
-export function followPlaces(reload) {
+export function followPlaces(reload, tg) {
   let timer,
     active = false
   function schedule() {
@@ -109,10 +109,25 @@ export function followPlaces(reload) {
   } catch {
     active = false
   }
+  tg?.onEvent('activated', schedule)
   window.addEventListener('online', schedule)
   window.addEventListener('pageshow', schedule)
   document.addEventListener('visibilitychange', schedule)
   setInterval(() => {
     if (!active) schedule()
   }, 60000)
+}
+
+export async function myAdditions(initData) {
+  const result = await fetchJSON(
+    functionUrl,
+    {
+      method: 'POST',
+      headers: { apikey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'mine', initData }),
+    },
+    9000,
+  )
+  if (!Array.isArray(result.ids)) throw Error('Нет подтверждения от сервера.')
+  return result.ids
 }

@@ -46,7 +46,11 @@ const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tishe-draf
         .last()
         .click()
     const check = (field, n, page = p) => page.check('input[name="' + field + '"][value="' + n + '"]')
-    const step = async (n) => assert.equal(await p.locator('.progress span').textContent(), 'Шаг ' + n + ' из 5')
+    const step = async (n) =>
+      assert.equal(
+        await p.locator('.progress span').textContent(),
+        n === 1 ? 'Данные места' : 'Вопрос ' + (n - 1) + ' из 5',
+      )
     await p.goto(base + '?add=1')
     await step(1)
     await act('nextpage')
@@ -70,7 +74,7 @@ const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tishe-draf
     await step(3)
     await check('light', 0)
     await check('light', 1)
-    await check('light', 5)
+    await check('light', 6)
     assert.equal(await p.locator('.responseList input:checked').count(), 1)
     await check('light', 0)
     await check('light', 1)
@@ -86,15 +90,20 @@ const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tishe-draf
     await check('crowd', 0)
     await act('nextpage')
     await step(5)
+    await p.locator('summary').last().click()
     await check('features', 0)
     await check('features', 5)
     await check('features', 1)
     assert.equal(await p.locator('.responseList input:checked').count(), 1)
+    await p.fill('#visitDate', '2025-03-15')
+    await p.selectOption('#period', 'Днём')
+    await check('conditions', 2)
+    await act('nextpage')
     await p.fill('#comment', 'У окна мягкий свет.')
     await p.route('**/api/report', (r) => r.abort(), { times: 1 })
     await act('sendplace')
     await p.locator('.formerror:not(:empty)').waitFor()
-    await step(5)
+    await step(6)
     assert.equal(await p.locator('[data-screen=published]').count(), 0)
     let request
     p.on('request', (r) => {
@@ -111,6 +120,8 @@ const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tishe-draf
     await act('seeplace:' + id)
     assert.match(await p.locator('.placeContent').innerText(), /Добавлено пользователем/)
     assert.match(await p.locator('.insights').innerText(), /Оценок — 1/)
+    assert.match(await p.locator('.review').innerText(), /15.03.2025 · Днём · В наушниках/)
+    await act('add:' + id)
     await act('feedback:at_' + id)
     await act('answer:at_' + id + ':1')
     await p.locator('[data-screen=thanks]').waitFor()
@@ -127,20 +138,19 @@ const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tishe-draf
     await other.locator('.pin[data-id="' + id + '"]').waitFor()
     await act('open:' + id, other)
     await act('add:' + id, other)
-    await other.check('#confirmPoint')
-    await act('nextpage', other)
+
     for (const [field, n] of [
       ['noise', 2],
-      ['light', 5],
-      ['crowd', 3],
-      ['features', 6],
+      ['light', 6],
+      ['crowd', 4],
     ]) {
       await check(field, n, other)
-      if (field !== 'features') await act('nextpage', other)
+      await act('nextpage', other)
     }
+    await act('nextpage', other)
     await act('sendplace', other)
     await act('seeplace:' + id, other)
-    assert.match(await other.locator('.environment').innerText(), /Тихо \(1\).*Громко \(1\)/)
+    assert.match(await other.locator('.environment').innerText(), /Оценки различаются/)
     await p.goto(base + '?place=' + id)
     assert.match(await p.locator('.insights').innerText(), /Оценок — 2/)
     await act('back')

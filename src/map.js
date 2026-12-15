@@ -143,6 +143,20 @@ function get(x, y, z) {
   }
   return cache.get(key)
 }
+// Style vector geometry before painting, so photographs and icons keep their own colors.
+const night = () => document.documentElement.dataset.theme === 'dark'
+const palette = {
+  park: '#30463f',
+  landcover: '#35433f',
+  water: '#244562',
+  building: '#333d4e',
+  edge: '#202632',
+  road: '#525e70',
+  path: '#414d5e',
+  ground: '#293140',
+  halo: '#1b2331',
+  text: '#e1e9fa',
+}
 function renderTile(ctx, t, x, y, width, z) {
   ctx.save()
   ctx.translate(x, y)
@@ -156,25 +170,32 @@ function renderTile(ctx, t, x, y, width, z) {
     ctx.fillStyle = color
     ctx.fill(t[key])
   }
-  fill('park', '#d2d2d2')
-  fill('landcover', '#d6d6d6')
-  fill('water', '#bdd0d4')
-  if (z >= 12.2) fill('building', z < 13.75 ? '#e8e8e8' : z < 14.4 ? '#e6e6e6' : '#e2e2e2')
+  fill('park', night() ? palette.park : '#d2d2d2')
+  fill('landcover', night() ? palette.landcover : '#d6d6d6')
+  fill('water', night() ? palette.water : '#bdd0d4')
+  if (z >= 12.2)
+    fill('building', night() ? palette.building : z < 13.75 ? '#e8e8e8' : z < 14.4 ? '#e6e6e6' : '#e2e2e2')
   ctx.lineJoin = ctx.lineCap = 'round'
   const adjust = Math.min(3, 2 ** ((z - 13.52) * 0.7))
   for (let i = 0; i < 2; i++)
     for (let [k, w] of Object.entries(roads)) {
       if (!t[k] || (z < 13.45 && k === 'path') || (z < 13.9 && k === 'service') || (i === 0 && w < 5)) continue
       ctx.lineWidth = ((w + (i ? 0 : 1.9)) * adjust) / scale
-      ctx.strokeStyle = !i
-        ? '#dedede'
-        : k === 'rail'
-          ? '#d2d2d2'
-          : k === 'path'
-            ? '#f9f9f9'
-            : k === 'service'
+      ctx.strokeStyle = night()
+        ? !i
+          ? palette.edge
+          : w < 5
+            ? palette.path
+            : palette.road
+        : !i
+          ? '#dedede'
+          : k === 'rail'
+            ? '#d2d2d2'
+            : k === 'path'
               ? '#f9f9f9'
-              : '#fff'
+              : k === 'service'
+                ? '#f9f9f9'
+                : '#fff'
       ctx.stroke(t[k])
     }
   ctx.restore()
@@ -248,7 +269,8 @@ export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
               : type === 'road'
                 ? 11
                 : 12
-      ctx.font = (area || type === 'land' ? '700' : metro ? '620' : '560') + ' ' + font + 'px Manrope,sans-serif'
+      ctx.font =
+        (area || type === 'land' ? '700' : metro ? '620' : '560') + ' ' + font + 'px Manrope,sans-serif'
       const l = ctx.measureText(name).width + (metro ? 17 : 0),
         angle = (deg * Math.PI) / 180
       const dx = Math.abs((l / 2) * Math.cos(angle)) + 4,
@@ -264,19 +286,20 @@ export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
       ctx.textBaseline = 'middle'
       ctx.lineJoin = 'round'
       ctx.lineWidth = 3.1
-      ctx.strokeStyle = area ? '#f9f9f9' : '#ffffff'
-      ctx.fillStyle =
-        {
-          metro: '#5d5d5d',
-          area: '#6a6a6a',
-          river: '#333333',
-          land: '#5e5e5e',
-          park: '#585858',
-          minor: '#6a6a6a',
-        }[type] || '#656565'
+      ctx.strokeStyle = night() ? palette.halo : area ? '#f9f9f9' : '#ffffff'
+      ctx.fillStyle = night()
+        ? palette.text
+        : {
+            metro: '#5d5d5d',
+            area: '#6a6a6a',
+            river: '#333333',
+            land: '#5e5e5e',
+            park: '#585858',
+            minor: '#6a6a6a',
+          }[type] || '#656565'
       if (type === 'river') {
         ctx.font = '600 12px Manrope'
-        ctx.strokeStyle = '#bdd0d4'
+        ctx.strokeStyle = night() ? palette.water : '#bdd0d4'
       }
       ctx.strokeText(name, metro ? 8 : 0, 0)
       ctx.fillText(name, metro ? 8 : 0, 0)
@@ -320,7 +343,11 @@ export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
       label(a.x, a.y, 'Москва', 'land')
     }
     for (const [a, b, n, t, angle] of names) {
-      if ((minimal && t !== 'area' && t !== 'river') || (z < 12.3 && t === 'metro') || (z > 14.7 && t === 'area'))
+      if (
+        (minimal && t !== 'area' && t !== 'river') ||
+        (z < 12.3 && t === 'metro') ||
+        (z > 14.7 && t === 'area')
+      )
         continue
       let pt = coords([a, b])
       label(pt.x, pt.y, t === 'area' ? n.split('').join(' ') : n, t, angle)
@@ -408,7 +435,7 @@ export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
         ctx.scale(ratio, ratio)
         first = false
       }
-      ctx.fillStyle = '#efefef'
+      ctx.fillStyle = night() ? palette.ground : '#efefef'
       ctx.fillRect(0, 0, w + pad * 2, h + pad * 2)
       for (let { t, x, y, size, lvl } of jobs)
         if (t) {
@@ -416,7 +443,7 @@ export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
             renderTile(ctx, t, x, y, size, z)
             continue
           }
-          ctx.fillStyle = '#efefef'
+          ctx.fillStyle = night() ? palette.ground : '#efefef'
           ctx.fillRect(x, y, size, size)
           renderTile(ctx, t, x, y, size, z)
         }
@@ -544,23 +571,35 @@ export function setupMap(onOpen, onMove, el = document.querySelector('#map')) {
     const railBottom = rail?.offsetHeight
       ? Math.max(...[...rail.children].map((c) => c.getBoundingClientRect().bottom))
       : 0
-    const topPadding = Math.min(height() * 0.62, (railBottom || 60) + 52)
+    // The canvas stays the same size while the list moves over it.
+    const mobileMap = el.id === 'map' && window.innerWidth <= 760
+    const covered = mobileMap
+      ? Math.min(
+          height() * 0.6,
+          parseFloat(document.querySelector('#root').style.getPropertyValue('--mid')) || height() * 0.48,
+        )
+      : 0
+    const available = height() - covered
+    const topPadding = Math.min(available * 0.62, (railBottom || 114) + 48)
     let pts = list.filter((p) => p.point).map((p) => p.point)
     if (!pts.length) return
-    const side = window.innerWidth > 760 ? document.querySelector('#panel').getBoundingClientRect().right + 18 : 0
+    const side =
+      window.innerWidth > 760 ? document.querySelector('#panel').getBoundingClientRect().right + 18 : 0
     const area = width() - side
     if (home && list[0].city === 'Москва') {
       let z = Math.min(
         13.55,
-        Math.max(12.35, 12.92 + Math.log2(Math.max(0.68, Math.min(area / 910, height() / 765)))),
+        Math.max(12.35, 12.92 + Math.log2(Math.max(0.68, Math.min(area / 910, available / 765)))),
       )
       if (width() < 540) z = Math.min(12.55, 12.41 + Math.log2(width() / 390))
       const xy = map.project(width() < 540 ? [55.7585, 37.6288] : [55.7594, 37.6178], z)
-      map.setView(map.unproject(xy.subtract([side / 2, side ? -9 : -20]), z), z, { animate: false })
+      map.setView(map.unproject(xy.subtract([side / 2, side ? -9 : -20 - covered / 2]), z), z, {
+        animate: false,
+      })
     } else
       map.fitBounds(pts, {
         paddingTopLeft: [side + Math.min(74, area * 0.15), topPadding],
-        paddingBottomRight: [Math.min(100, area * 0.245), Math.min(105, height() * 0.24)],
+        paddingBottomRight: [Math.min(100, area * 0.245), covered + Math.min(105, available * 0.24)],
         animate: false,
         maxZoom: zoom,
       })

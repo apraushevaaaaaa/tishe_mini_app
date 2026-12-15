@@ -80,6 +80,9 @@ import {
   Trees,
   CirclePlus,
   UserRound,
+  Smartphone,
+  ShieldCheck,
+  Compass,
 } from 'lucide'
 const icons = {
   AudioLines,
@@ -163,6 +166,9 @@ const icons = {
   Trees,
   CirclePlus,
   UserRound,
+  Smartphone,
+  ShieldCheck,
+  Compass,
 }
 export function ic(i, s = 20) {
   return (

@@ -33,7 +33,10 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
     assert.match(await cmd('confirmgoal').textContent(), new RegExp('Показать ' + n + ' мест'))
   }
   await tap('confirmgoal')
-  assert.deepEqual(await p.locator('article').evaluateAll((a) => a.map((e) => e.dataset.place)), ['pena', 'koto'])
+  assert.deepEqual(await p.locator('article').evaluateAll((a) => a.map((e) => e.dataset.place)), [
+    'pena',
+    'koto',
+  ])
   await p.waitForTimeout(300)
   for (const id of ['pena', 'koto']) {
     assert(
@@ -57,7 +60,7 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   let links = 0
   for (const [id, entries] of Object.entries(guides)) {
     await tap('open:' + id)
-    await tap('guide')
+    await p.locator('.visit-guide .source').first().scrollIntoViewIfNeeded()
     assert.equal(await p.locator('#guideTitle').textContent(), 'Подготовиться к визиту')
     const dest = await p
       .locator('.visit-guide a')
@@ -84,6 +87,7 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   await tap('layers')
   await p.locator('#hideImages').check()
   await tap('close')
+  await tap('maptab')
   assert.equal(await p.locator('.photo').count(), 0)
   await tap('open:ges2')
   assert.equal(await p.locator('.cover').count(), 0)
@@ -97,7 +101,7 @@ const base = process.env.TEST_APP || 'http://127.0.0.1:3000/'
   assert.match(await p.locator('#brandrow').textContent(), /Томск/)
   await p.evaluate(() => localStorage.clear())
   await p.goto(base + '?place=pushkin', { waitUntil: 'domcontentloaded' })
-  await cmd('guide').waitFor()
+  await p.locator('#guideTitle').waitFor()
   assert.equal(await p.locator('dialog[open]').count(), 0)
   await p.goto(base + '?onboarding=1', { waitUntil: 'domcontentloaded' })
   await tap('close')

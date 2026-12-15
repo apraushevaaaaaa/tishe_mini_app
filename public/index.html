@@ -7,10 +7,11 @@
 <title>тише — карта комфортных мест</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=13">
 <script src="lib/telegram-web-app.js"></script>
 </head>
 <body>
+<div id="startup" role="status">Загружаем карту…</div>
 <main id="root" class="starting">
 <section id="stage" aria-label="Карта мест">
 <div id="map" aria-label="Карта OpenStreetMap"></div>
@@ -28,6 +29,7 @@
 </div>
 <div id="result-head"></div>
 <div id="results" class="scroll"></div>
+<section hidden id="profile" class="scroll" aria-labelledby="hello"></section>
 <nav id="foot" aria-label="Разделы"></nav>
 <div id="detail" hidden></div>
 </section>
@@ -36,6 +38,6 @@
 <div id="toast" role="status" hidden></div>
 <noscript>Для работы карты включите JavaScript.</noscript>
 <script src="lib/leaflet.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

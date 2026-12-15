@@ -6,13 +6,9 @@ import re
 import time
 from urllib.parse import urlsplit
 
-GREETING = """Привет! Это ТИШЕ.
+GREETING = """Привет! Это ТИШЕ — карта мест, где можно чувствовать себя комфортнее.
 
-Город может быть комфортным именно для тебя.
-
-Находи кафе, музеи, парки и другие места с подходящим уровнем шума, освещения и количеством людей.
-
-Выбирай, куда пойти, в своём ритме"""
+Узнай заранее, насколько в заведении шумно, ярко и людно, и выбери пространство, которое подходит именно тебе"""
 PATH = "/telegram/webhook"
 SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
 SCHEMA = "CREATE TABLE IF NOT EXISTS bot_updates(id INTEGER PRIMARY KEY, received INTEGER NOT NULL)"

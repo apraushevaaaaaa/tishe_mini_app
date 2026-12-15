@@ -3,3 +3,7 @@ project_id = "rccjmwpxzzndazzqsctt"
 # Authentication is verified inside the function using the Telegram bot HMAC.
 [functions.tishe-submit]
 verify_jwt = false
+
+# Telegram provides its own webhook header.
+[functions.tishe-start]
+verify_jwt = false

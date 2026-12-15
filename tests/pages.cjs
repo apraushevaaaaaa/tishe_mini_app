@@ -42,18 +42,19 @@ const { once } = require('node:events')
     await p.fill('#name', 'Пена')
     await act('survey:choose:pena')
     await p.check('#confirmPoint')
-    for (const field of ['noise', 'light', 'crowd', 'features']) {
+    for (const field of ['noise', 'light', 'crowd', 'conditions']) {
       await act('nextpage')
       await p
         .locator('input[name="' + field + '"]')
         .first()
         .check()
     }
+    await act('nextpage')
     assert.equal(await p.locator('[data-do=sendplace]').count(), 0)
     await act('survey:draft')
     assert.match(await p.locator('dialog').innerText(), /Публикации не было/)
     await p.reload()
-    assert.equal(await p.locator('.progress span').textContent(), 'Шаг 5 из 5')
+    assert.equal(await p.locator('.progress span').textContent(), 'Вопрос 5 из 5')
     await act('close')
     await p.goto(url + '?onboarding=1')
     await act('close')

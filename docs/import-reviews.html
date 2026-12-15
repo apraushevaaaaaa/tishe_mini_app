@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'none';form-action 'none';base-uri 'none'">
+<title>ТИШЕ · Импорт исследования</title>
+<style>
+:root{color-scheme:light dark;font:1rem/1.6 system-ui}body{max-width:42rem;margin:5vh auto;padding:1rem}input,button,textarea{display:block;box-sizing:border-box;font:inherit;width:100%;margin:1rem 0;padding:.75rem;border-radius:1rem;border:1px solid #7d899a}button{background:#3d5db5;color:white}textarea{font: .85rem/1.5 monospace}button:disabled{opacity:.55}
+</style>
+<h1>ТИШЕ · Отзывы исследования</h1>
+<p>Инструмент для владельца проекта. Выберите два файла CSV из Google Таблиц вместе. Обработка идёт только в браузере. Страница не передаёт файл по сети и не имеет доступа к базе.</p>
+<p>В SQL попадут только ранее проверенные тексты с разрешением на публикацию и время суток. Сверьте результат перед запуском в SQL Editor после миграции отзывов.</p>
+<label>Файлы ответов CSV<input multiple type="file" id="file" accept=".csv,text/csv"></label>
+<p id="status" role="status"></p>
+<textarea readonly id="query" rows="12" aria-label="SQL для импорта"></textarea>
+<button id="copy" disabled>Скопировать SQL</button>
+<script>
+// Only checksums of the consented source rows. Changed or withdrawn responses are skipped.
+const approved =
+{
+  "c06660547942f2529c8d9fca6b0cd05452aee4f85af6b6edb5ffc8cb190e00b2":"pena",
+  "a383a766db086853a9efbe8ad6f55a307e52d810c006ad732f189d668cca92b6": "green",
+  "e6fe0350b84d15357e46b75e956b8dbf6396d06c6ca7f235f3bb65a79a5dd3a7": "magnit",
+  "993e3110825b095c4e2c8da3578f957d473c965c383fed898cc8b1b15e8a380f": "pizza",
+  "0a41220922427553881b2d7bfd0f68c03955973130c87a631d2e7b5c0eb8b1e0": "lib187",
+  "5bc9f9c5f00d9a473fc9ecedfc6fce6d3461f749c0f9b984d87810b82a163a5f": "frank",
+  "fab6e69dbfb528bc5a5677ad38964385a4078b891221fb54d439893cd43285d2": "school",
+  "5d9b93c1f0f7e99b7cfa96eb549ed6f22d35dd324206e77e339f357b039877d9": "bun",
+  "a3de570bc6b4bf50c425757f079f0b4058ed95ee05f04876ecc3460a44109eba": "mega",
+  "9e9e358650b9297db8e69b5081c4c975d0677f1ef837709d381f1a205e9f1b98": "arbat",
+  "6a11352605213585065440691e8b0bf2c20ae37f6c440189e1a174028f9e822f": "spar",
+  "77cf8d6497e107cf20fd47bf930b64d4086b910ff88c2bca8cd4b69ff149bfd2": "charlie",
+  "9ccfdb9c55d33000ba3cd6c11780b1b4116e18ba123fb70f3b541da3d16cf5c2": "happy",
+  "f559233eec47880e8295f5d09a95d64e06be6a6489f9843d2173e396787d5838": "smile",
+  "6e99174ad22bd8053490f84992be57e8fab8f72cecbdc3f499cb1d0c2e84111d": "family",
+  "1da317ae6d5295add9f7219db2e42c09b4703c36c37391cd87b00444be3d1746": "ceh",
+  "7ec84bc92e7309fb611572994a2b815aa1efa2046a5adcf53670bb491d0ae277": "cucumbers",
+  "3ebef6e6e868967c4b2332d2640e45eb08bd035d72d81c98bfe26ceeb1362134": "hostel",
+  "ddf04d696eb1017f18a5a51933ecc0b45e828ffd9bf864159cb470ffdbfe83fb": "koto",
+  "eb76bcc765f5b83d3e4b2b336c838e92764c44d507990fdf02297312b8fcba1a": "remy"
+}
+function csv(text) {
+  const rows=[]
+  let row=[],field='',quoted=false
+  for(let i=0;i<text.length;i++){
+    const c=text[i]
+    if(c==='"'){
+      if(quoted && text[i+1]==='"'){i++;field+='"'}else quoted=!quoted
+    }else if(!quoted && (c===',' || c==='\n')){
+      row.push(field);field=''
+      if(c==='\n'){rows.push(row);row=[]}
+    }else field+=c
+  }
+  if(quoted)throw Error()
+  return rows
+}
+const query=document.querySelector('#query'),copy=document.querySelector('#copy'),msg=document.querySelector('#status')
+const literal=s=>"'"+s.replaceAll("'","''")+"'"
+document.querySelector('#file').onchange=async e=>{
+  copy.disabled=true
+  query.value=''
+  if(!e.target.files.length)return
+  try{
+    const values=new Map()
+    for(const file of e.target.files){
+      if(file.size>5000000)throw Error()
+      const rows=csv((await file.text()).replace(/\r\n?/g,'\n')+'\n')
+      const site=rows[0][0]==='requestId'
+      const keys=site?[2,3,4,9,18,19]:[1,2,5,17,18]
+      for(const r of rows.slice(1)){
+        if(r.length!==24)continue
+        if(site?(r[19]!=='yes'||r[20]||r[21]):(!r[18].startsWith('Да, можно')||r[22]||r[23]))continue
+        const bytes=new TextEncoder().encode(keys.map(i=>r[i]).join('\x1f'))
+        const digest=await crypto.subtle.digest('SHA-256',bytes)
+        const id=approved[Array.from(new Uint8Array(digest),c=>c.toString(16).padStart(2,'0')).join('')]
+        if(id)values.set(id,'('+[literal('study-1-'+id),literal(id),literal(r[site?18:17]),literal(r[site?9:5]),'true'].join(', ')+')')
+      }
+    }
+    if(!values.size)throw Error()
+    query.value="begin;\nset local standard_conforming_strings=on;\ninsert into tishe_private.research(ref,venue_id,original_text,period,published) values\n"+[...values.values()].join(',\n')+"\non conflict (ref) do nothing;\ncommit;\nselect count(*) as imported from tishe_private.research where published;"
+    msg.textContent='Подтверждённые отзывы — '+values.size+' из 20. Остальные строки пропущены.'
+    copy.disabled=false
+  }catch{msg.textContent='Нет совпадений. Проверьте формат CSV и версию исходной таблицы.'}
+}
+copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(query.value);msg.textContent='SQL скопирован.'}
+  catch{query.select();msg.textContent='Скопируйте выделенный текст.'}
+}
+</script>
+</html>

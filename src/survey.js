@@ -5,11 +5,18 @@ import fields from '../feedback.json'
 
 const titles = [
   'Какое место добавляем?',
-  'Насколько здесь шумно?',
+  'Какой здесь уровень шума?',
   'Какое здесь освещение?',
-  'Много ли здесь людей?',
-  'Что ещё важно знать?',
+  'Насколько здесь людно?',
+  'Когда и при каких условиях вы посетили место?',
+  'Что ещё важно знать об этом месте?',
 ]
+const labels = {
+  'Не знаю': 'Не могу оценить',
+  'Зависит от зоны': 'Зависит от зоны или времени',
+  Мало: 'Мало людей',
+  Много: 'Много людей',
+}
 const keys = ['location', 'noise', 'light', 'crowd', 'features']
 const norm = (s) =>
   s
@@ -69,6 +76,11 @@ export function surveyUI({
       comment: '',
     }
     step = saved?.step || 0
+    d.conditions ??= []
+    if (p?.point && step === 0) {
+      d.confirmed = true
+      step = 1
+    }
     attachment = null
     if (p && !saved) choose(p)
     else draw()
@@ -81,9 +93,9 @@ export function surveyUI({
       city: p.city,
       point: p.point,
       target: p.id,
-      confirmed: false,
+      confirmed: !!p.point,
     })
-    step = 0
+    step = target && p.point ? 1 : 0
     save()
     draw()
   }
@@ -137,7 +149,9 @@ export function surveyUI({
           esc(d.addr) +
           '"></label>' +
           '<label class="field">Категория<select id="kind" required><option value="">Выберите категорию</option>' +
-          fields.kinds.map((k) => '<option ' + (d.kind === k ? 'selected' : '') + '>' + k + '</option>').join('') +
+          fields.kinds
+            .map((k) => '<option ' + (d.kind === k ? 'selected' : '') + '>' + k + '</option>')
+            .join('') +
           '</select></label>' +
           (offline
             ? ''
@@ -253,11 +267,34 @@ export function surveyUI({
     }
   }
   function question() {
-    const field = keys[step]
+    if (step === 5) return comment()
+    if (step !== 4) return choices(keys[step])
+    return (
+      '<p class="context">Можно пропустить этот вопрос.</p><label class="field">Дата визита<input id="visitDate" type="date" max="' +
+      new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) +
+      '" value="' +
+      esc(d.visitDate || '') +
+      '"></label>' +
+      '<label class="field">Время суток<select id="period"><option value="">Не указывать</option>' +
+      fields.period
+        .map((x) => '<option ' + (x === d.period ? 'selected' : '') + '>' + x + '</option>')
+        .join('') +
+      '</select></label>' +
+      choices('conditions', 'Условия') +
+      '<details ' +
+      (d.features.length ? 'open' : '') +
+      '><summary>Особенности места</summary>' +
+      choices('features', 'Особенности места') +
+      '</details>'
+    )
+  }
+  function choices(field, title = '') {
     const multi = Array.isArray(d[field])
     return (
-      (multi ? '<p>Можно выбрать несколько вариантов.</p>' : '') +
-      '<fieldset class="responseList" aria-labelledby="stepTitle">' +
+      (multi && !title ? '<p>Можно выбрать несколько вариантов.</p>' : '') +
+      '<fieldset class="responseList" ' +
+      (title ? 'aria-label="' + title + '"' : 'aria-labelledby="stepTitle"') +
+      '>' +
       fields[field]
         .map((v, i) => {
           const checked = multi ? d[field].includes(v) : d[field] === v
@@ -271,56 +308,62 @@ export function surveyUI({
             '" ' +
             (checked ? 'checked' : '') +
             '><span>' +
-            v +
+            (labels[v] || v) +
             '</span></label>'
           )
         })
         .join('') +
-      '</fieldset>' +
-      (step === 4
-        ? '<label class="field">Комментарий · необязательно<textarea id="comment" rows="3" maxlength="500">' +
-          esc(d.comment) +
-          '</textarea></label>' +
-          (photos()
-            ? '<details id="attachment" ' +
-              (attachment ? 'open' : '') +
-              '><summary>Добавить фото · необязательно</summary>' +
-              uploadForm(d).split('<p class="formerror"')[0] +
-              '</details>'
-            : '') +
-          '<p class="context">Оценка и комментарий будут видны другим людям. Не указывайте личные данные.</p>'
-        : '')
+      '</fieldset>'
+    )
+  }
+  function comment() {
+    return (
+      '<label class="field">Комментарий · необязательно<textarea id="comment" rows="6" maxlength="500" placeholder="Расскажите, что помогло вам чувствовать себя комфортно или, наоборот, могло вызвать дискомфорт">' +
+      esc(d.comment) +
+      '</textarea></label>' +
+      (photos()
+        ? '<details id="attachment" ' +
+          (attachment ? 'open' : '') +
+          '><summary>Добавить фото · необязательно</summary>' +
+          uploadForm(d).split('<p class="formerror"')[0] +
+          '</details>'
+        : '') +
+      '<p class="context">Оценки, дата, условия визита и комментарий будут видны другим людям. Не указывайте личные данные.</p>'
     )
   }
   function draw() {
     release()
     const progress =
-      '<div class="progress" tabindex="-1"><span>Шаг ' +
-      (step + 1) +
-      ' из 5</span><progress max="5" value="' +
-      (step + 1) +
+      '<div class="progress" tabindex="-1"><span>' +
+      (step ? 'Вопрос ' + step + ' из 5' : 'Данные места') +
+      '</span><progress max="5" value="' +
+      step +
       '" aria-label="Прогресс"></progress><h3 id="stepTitle">' +
       titles[step] +
       '</h3></div>'
     dialog(
       'add',
-      d.target ? 'Дополнить сведения' : 'Добавить место',
+      d.target ? 'Оставить отзыв' : 'Добавить место',
       progress +
-        (draftOnly && step === 0
+        (step && d.target ? '<p class="context">' + esc(d.name) + '</p>' : '') +
+        (draftOnly && step === (target?.point ? 1 : 0)
           ? cloud
             ? '<p class="offlineNote">Для публикации откройте ТИШЕ через меню бота в Telegram. В браузере доступен черновик.</p>'
             : '<p class="offlineNote">На этом устройстве можно сохранить черновик. Для публикации нужен сервер «тише».</p>'
           : '') +
         (step === 0 ? location() : question()) +
         '<p role="alert" class="formerror"></p>' +
-        (draftOnly && step === 4
+        (draftOnly && step === 5
           ? cloud
             ? '<p class="offlineNote">Черновик останется в браузере. Для публикации откройте приложение через меню бота в Telegram.</p>'
             : '<p class="offlineNote">Это автономная версия. Здесь можно заполнить черновик. Для публикации откройте серверную версию «тише».</p>'
           : '') +
+        (step === 1 && target
+          ? action('feedback:at_' + d.target, 'Оценить полезность карточки', 'bottomlink')
+          : '') +
         action('dropdraft', 'Очистить черновик', 'textbutton'),
-      (step ? action('prevpage', 'Назад', 'soft previous') : '') +
-        (step === 4
+      (step > (target?.point ? 1 : 0) ? action('prevpage', 'Назад', 'soft previous') : '') +
+        (step === 5
           ? draftOnly
             ? submit('survey:draft', 'Сохранить черновик')
             : submit('sendplace', 'Опубликовать')
@@ -339,7 +382,7 @@ export function surveyUI({
     }
     modal.oninput = (e) => {
       const node = e.target
-      if (['name', 'kind', 'addr', 'comment'].includes(node.id)) {
+      if (['name', 'kind', 'addr', 'comment', 'period', 'visitDate'].includes(node.id)) {
         d[node.id] = node.value
         if (node.id === 'name') matches()
         if (node.id === 'addr') {
@@ -351,11 +394,11 @@ export function surveyUI({
       if (node.id === 'confirmPoint') d.confirmed = node.checked
       if (node.id === 'photoFile') $('#fileName').textContent = node.files[0]?.name || ''
       if (node.closest('.responseList')) {
-        const field = keys[step],
+        const field = node.name,
           value = fields[field][Number(node.value)]
         if (node.type === 'radio') d[field] = value
         else {
-          const inputs = [...$('.responseList').querySelectorAll('input')]
+          const inputs = [...node.closest('fieldset').querySelectorAll('input')]
           if (node.checked)
             for (const other of inputs) {
               const text = fields[field][Number(other.value)]
@@ -363,6 +406,12 @@ export function surveyUI({
                 other !== node &&
                 (exclusive.includes(value) ||
                   exclusive.includes(text) ||
+                  (field === 'conditions' &&
+                    ['В будни', 'В выходной'].includes(value) &&
+                    ['В будни', 'В выходной'].includes(text)) ||
+                  (field === 'light' &&
+                    ['Яркое', 'Приглушённое'].includes(value) &&
+                    ['Яркое', 'Приглушённое'].includes(text)) ||
                   (['Просторно', 'Тесно'].includes(value) && ['Просторно', 'Тесно'].includes(text)))
               )
                 other.checked = false
@@ -388,18 +437,20 @@ export function surveyUI({
           return error('Это место уже есть на карте. Подтвердите его расположение, чтобы дополнить карточку.')
         }
       }
-    } else if (!d[keys[step]]?.length) return error('Выберите ответ. Если не уверены, отметьте «Не знаю».')
+    } else if (step <= 3 && !d[keys[step]]?.length)
+      return error('Выберите ответ или отметьте «Не могу оценить».')
+    else if (step === 4 && !$('#visitDate').validity.valid) return error('Проверьте дату визита.')
     return true
   }
   function next() {
-    if (validate() && step < 4) {
+    if (validate() && step < 5) {
       step++
       save()
       draw()
     }
   }
   function prev() {
-    if (step === 4 && $('#photoFile'))
+    if (step === 5 && $('#photoFile'))
       attachment = $('#photoFile').files[0]
         ? {
             file: $('#photoFile').files[0],
@@ -415,9 +466,12 @@ export function surveyUI({
     }
   }
   async function finish() {
-    if (step !== 4 || !validate() || draftOnly) return
+    if (step !== 5 || !validate() || draftOnly) return
     save()
-    const payload = { ...d }
+    const payload = { ...d, features: d.features.length ? d.features : ['Не знаю'] }
+    if (!payload.conditions?.length) delete payload.conditions
+    if (!payload.visitDate) delete payload.visitDate
+    if (!payload.period) delete payload.period
     if ($('#photoFile')?.files.length) payload.photo = await readPhoto()
     try {
       const result = await request('report', payload)
@@ -472,7 +526,7 @@ export function surveyUI({
       return act(op, id)
     },
     get canBack() {
-      return step > 0
+      return step > (target?.point ? 1 : 0)
     },
   }
 }

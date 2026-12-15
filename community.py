@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import hashlib, json, math, re, time, uuid
 import photos
+from datetime import date, timedelta
 
 ROOT = Path(__file__).resolve().parent
 FIELDS = json.loads((ROOT / "feedback.json").read_text())
@@ -12,6 +13,7 @@ EMPTY = "Нет данных"
 CROWD = {
     "Мало": "Мало людей",
     "Много": "Многолюдно",
+    "Зависит от времени": "Зависит от времени",
     "Умеренно": "Умеренно",
     UNKNOWN: EMPTY,
 }
@@ -36,7 +38,7 @@ def clean(text, limit, required=True):
     value = " ".join(text.split())
     if required:
         check(norm(value))
-    return value
+    return value if required else text
 
 
 def norm(s):
@@ -75,6 +77,8 @@ def register(c, p, source):
 
 def setup(c, catalog, legacy):
     c.executescript((ROOT / "migrations/002_community.sql").read_text())
+    if 'visit_context' not in {r[1] for r in c.execute('PRAGMA table_info(sensory_reports)')}:
+        c.execute("ALTER TABLE sensory_reports ADD COLUMN visit_context TEXT NOT NULL DEFAULT '{}'")
     for p in catalog:
         register(c, p, "catalog")
     for p in legacy:
@@ -129,6 +133,7 @@ def submit(c, owner, d, now, legacy):
             "crowd",
             "features",
             "comment",
+            "period", "visitDate", "conditions",
             "photo",
         }
     )
@@ -155,9 +160,24 @@ def submit(c, owner, d, now, legacy):
         for k, n in [("city", 70), ("name", 100), ("addr", 180), ("kind", 80)]
     )
     comment = clean(d.get("comment", ""), 500, False)
+    context = {}
+    if "visitDate" in d:
+        try:
+            day = date.fromisoformat(d["visitDate"])
+            check(day.isoformat()==d["visitDate"] and day.year>=1900 and day<=date.today()+timedelta(days=1))
+            context["date"]=day.strftime("%d.%m.%Y")
+        except (ValueError,TypeError):
+            raise Invalid("Проверьте дату визита.")
+    if "period" in d:
+        check(d["period"] in FIELDS["period"])
+        context["period"]=d["period"]
+    if "conditions" in d:
+        context["conditions"]=choices(d,"conditions")
+        check(not {"В будни","В выходной"}.issubset(context["conditions"]))
     noise, crowd = d["noise"], d["crowd"]
     check(noise in FIELDS["noise"] and crowd in FIELDS["crowd"])
     light, features = choices(d, "light"), choices(d, "features")
+    check(not {"Яркое","Приглушённое"}.issubset(light))
     pt = d.get("point")
     check(
         d.get("confirmed") is True
@@ -222,7 +242,7 @@ def submit(c, owner, d, now, legacy):
             ),
         )
     digest = hashlib.sha256(
-        json.dumps([place, noise, light, crowd, features, comment]).encode()
+        json.dumps([place, noise, light, crowd, features, comment, context]).encode()
     ).hexdigest()
     recent = c.execute(
         """SELECT r.*,p.status FROM sensory_reports r JOIN places p ON p.id=r.place_id
@@ -238,8 +258,8 @@ def submit(c, owner, d, now, legacy):
         pending = True
     status = "pending" if pending else "published"
     c.execute(
-        """INSERT INTO sensory_reports(id,place_id,author_id,noise_level,lighting,crowd_level,features,comment,created_at,updated_at,moderation_status,request_key,digest,created_place)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        """INSERT INTO sensory_reports(id,place_id,author_id,noise_level,lighting,crowd_level,features,comment,created_at,updated_at,moderation_status,request_key,digest,created_place,visit_context)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             str(uuid.uuid4()),
             place,
@@ -255,6 +275,7 @@ def submit(c, owner, d, now, legacy):
             d["id"],
             digest,
             int(not found),
+            json.dumps(context),
         ),
     )
     if "photo" in d:
@@ -290,6 +311,9 @@ def summary(rows):
         light=distribution(", ".join(v) for v in lights),
         crowd=distribution(crowds),
         features=distribution(", ".join(v) for v in features),
+        entries=[dict(source="visitor",text=r["comment"],noise=r["noise_level"],
+                      light=json.loads(r["lighting"]),crowd=CROWD[r["crowd_level"]],
+                      **json.loads(r["visit_context"])) for r in rows],
         comments=[r["comment"] for r in rows if r["comment"]][:15],
     )
     traits = dict(
